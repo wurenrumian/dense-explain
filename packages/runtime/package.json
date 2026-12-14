@@ -1,0 +1,10 @@
+{
+  "name": "dense-explain-runtime",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Prebuilt scroll renderer: mounts a pre-compiled MDX document from a global, so pages need no per-document bundling",
+  "scripts": {
+    "build": "vite build"
+  }
+}
