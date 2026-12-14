@@ -155,6 +155,15 @@ test('mermaid notes pick the Pele runtime and get their own copy', async () => {
   assert.ok(await fs.stat(path.join(outDir, 'runtime/mermaid/runtime.js')));
 });
 
+test('pages keep their own appearance key and expose the mode menu', async () => {
+  const { read } = await build({ 'A.md': '# A\n' });
+  const html = await read('A.html');
+  assert.match(html, /dense_explain_obsidian_appearance/);
+  assert.doesNotMatch(html, /concept_atlas_appearance/);
+  assert.match(html, /showModeOptions: true/);
+  assert.match(html, /defaultMode: "system"/);
+});
+
 test('code fences are never rewritten', async () => {
   const { code } = await build({
     'A.md': '# A\n\n```md\n[[B]] ![[pic.png]]\n```\n',

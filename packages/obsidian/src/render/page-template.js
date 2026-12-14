@@ -18,6 +18,19 @@ const SKINS = ['aurora', 'ember', 'verdant', 'sakura', 'noir'];
 const STYLES = ['manuscript', 'classic', 'shadcn', 'elastic'];
 
 /**
+ * Plugin pages get their own appearance key. Every `file://` page shares one
+ * origin, so reusing the CLI's key let a choice made on a CLI page force the
+ * plugin's pages to light/dark instead of following the system.
+ */
+const APPEARANCE_KEY = 'dense_explain_obsidian_appearance';
+
+/**
+ * Bumped when the page shell changes in a way that must invalidate pages that
+ * are otherwise unchanged. The fingerprint in `build/page-meta.js` includes it.
+ */
+export const PAGE_TEMPLATE_VERSION = 2;
+
+/**
  * Applies the stored appearance before first paint so the page never flashes
  * the wrong theme; falls back to the plugin's configured defaults.
  */
@@ -26,7 +39,7 @@ function appearanceBoot({ skin, mode, style }) {
 (function () {
   var doc = document.documentElement;
   var stored = null;
-  try { stored = JSON.parse(localStorage.getItem('concept_atlas_appearance') || 'null'); } catch (e) {}
+  try { stored = JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_KEY)}) || 'null'); } catch (e) {}
   var skin = ${JSON.stringify(skin)};
   var mode = ${JSON.stringify(mode)};
   var style = ${JSON.stringify(style)};
@@ -114,7 +127,7 @@ ${bodyAssets}
 <script>
 (function () {
   var node = document.getElementById('de-doc-code');
-  DenseExplain.mount(JSON.parse(node.textContent), { defaultMode: ${JSON.stringify(defaults.mode)} });
+  DenseExplain.mount(JSON.parse(node.textContent), { defaultMode: ${JSON.stringify(defaults.mode)}, appearanceStorageKey: ${JSON.stringify(APPEARANCE_KEY)}, showModeOptions: true });
 })();
 </script>
 </body>

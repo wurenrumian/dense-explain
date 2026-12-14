@@ -24,7 +24,12 @@ export async function mount(code, options = {}) {
     const Document = module.default;
     ReactDOM.createRoot(root).render(
       <React.StrictMode>
-        <ScrollApp Document={Document} defaultMode={options.defaultMode || 'system'} />
+        <ScrollApp
+          Document={Document}
+          defaultMode={options.defaultMode || 'system'}
+          appearanceStorageKey={options.appearanceStorageKey}
+          showModeOptions={options.showModeOptions === true}
+        />
       </React.StrictMode>
     );
   } catch (error) {

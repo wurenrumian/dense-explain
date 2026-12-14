@@ -10,6 +10,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { PAGE_TEMPLATE_VERSION } from '../render/page-template.js';
 
 const META = name => new RegExp(`<meta name="${name}" content="([^"]*)">`);
 
@@ -31,7 +32,8 @@ export function readFingerprint(html) {
  * Hash of everything that decides the page's bytes.
  *
  * `depth` is included because it changes which links become page links; the
- * runtime version because a plugin upgrade can change CSS or components.
+ * runtime version because a plugin upgrade can change CSS or components; and
+ * the page template version because a shell change must rebuild old pages.
  * The note's own text covers links and attachments it mentions.
  *
  * @param {{markdown:string, settings:object, depth:number, runtimeVersion:string}} input
@@ -44,7 +46,8 @@ export function pageFingerprint({ markdown, settings, depth, runtimeVersion }) {
     mode: settings.mode,
     style: settings.style,
     depth,
-    runtimeVersion
+    runtimeVersion,
+    template: PAGE_TEMPLATE_VERSION
   };
   return createHash('sha256')
     .update(String(markdown))
