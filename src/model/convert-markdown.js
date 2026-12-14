@@ -181,6 +181,11 @@ function sanitizeText(text) {
     return token;
   };
   let output = String(text);
+  // GFM splits table rows on every `|`, including the ones inside inline code,
+  // so `` `<|--` `` in a table cell breaks the row and the leftover `<` starts a
+  // JSX tag in MDX. Escaping the pipes inside code spans is the documented way
+  // to keep them; only lines shaped like table rows are touched.
+  output = output.replace(/^[ \t]*\|.*\|[ \t]*$/gm, line => escapePipesInCodeSpans(line));
   output = output.replace(/(`+)([\s\S]*?)\1/g, match => mask(match));
   output = output.replace(/<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\s]+)>/g, (match, url) =>
     mask(`[${url}](${url})`)
@@ -194,6 +199,12 @@ function sanitizeText(text) {
   output = output.replace(/<![^<>]*?>/g, '');
   output = output.replace(/<\/?[A-Za-z][^<>]*?>/g, '');
   output = output.replace(/(?<!\\)\{/g, '\\{').replace(/(?<!\\)\}/g, '\\}');
+  // A stray `<` opens a JSX tag in MDX and fails the whole build: `利用率 <80%`
+  // is the common case. Every real tag, comment and autolink is already handled
+  // above, so escape the `<` that cannot begin a JSX name (`<80`, `< 5`, `<3`,
+  // `<%`). `<` before a letter/underscore/`$`/`/` is left alone: it is either a
+  // link destination (`](<url>)`) or something the parser can decide on.
+  output = output.replace(/<(?![A-Za-z_$/>!?\s]|$)/g, '\\<');
   output = output.replace(/\]\((<[^<>\s]+>|[^\s)]+)\)/g, (match, target) => {
     return `](${rewriteMarkdownTarget(target)})`;
   });
@@ -204,8 +215,29 @@ function sanitizeText(text) {
   return output.replace(/__ATLAS_MASK_(\d+)__/g, (match, index) => masked[Number(index)]);
 }
 
-function splitTableRow(line) {
-  const trimmed = line.trim().replace(/\\\|/g, '__ATLAS_PIPE__');
+/** Escapes `|` inside inline-code spans so a table row keeps its cells. */
+function escapePipesInCodeSpans(line) {
+  let out = '';
+  let fence = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (char === '\\' && fence) {
+      out += char + (line[i + 1] ?? '');
+      i += 1;
+      continue;
+    }
+    if (char === '`') {
+      if (!fence) fence = char;
+      else if (fence) fence = null;
+      out += char;
+      continue;
+    }
+    out += fence && char === '|' ? '\\|' : char;
+  }
+  return out;
+}
+
+function splitTableRow(line) {  const trimmed = line.trim().replace(/\\\|/g, '__ATLAS_PIPE__');
   const body = trimmed.replace(/^\|/, '').replace(/\|$/, '');
   return body.split('|').map(cell => cell.replace(/__ATLAS_PIPE__/g, '|').trim());
 }

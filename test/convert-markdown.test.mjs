@@ -271,3 +271,29 @@ test('slugifyHeading mirrors the shell slug rules', () => {
   assert.equal(slugifyHeading('中文 标题'), '中文-标题');
   assert.equal(slugifyHeading('!!!'), 'section');
 });
+
+test('a bare `<` before a digit is escaped so MDX does not open a JSX tag', () => {
+  const output = convertMarkdownToScroll('# 文档\n\n端口利用率 <80%、时延 <5 ms，心跳 <3 次。\n');
+  assert.match(output, /利用率 \\<80%/);
+  assert.match(output, /时延 \\<5 ms/);
+  assert.deepEqual(errorsOf(output), []);
+});
+
+test('pipes inside inline code in a table row are escaped', () => {
+  const output = convertMarkdownToScroll(
+    [
+      '# 文档',
+      '',
+      '| 语法 | 关系 |',
+      '| --- | --- |',
+      '| `<|--` | 继承 |',
+      '| `o{` | 一对多 |',
+      ''
+    ].join('\n')
+  );
+  assert.match(output, /`<\\\|--`/);
+  // Braces inside a code span stay literal; only the row-splitting pipe needs
+  // escaping.
+  assert.match(output, /`o\{`/);
+  assert.deepEqual(errorsOf(output), []);
+});

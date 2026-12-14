@@ -14,6 +14,7 @@ export default [
   {
     ignores: [
       'dist/**',
+      'packages/**/dist/**',
       'node_modules/**',
       'tmp/**',
       'content/**',
@@ -66,6 +67,22 @@ export default [
     },
     rules: {
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }]
+    }
+  },
+  {
+    // The Obsidian plugin and its runtime build: Node/Electron environment, not
+    // the browser. Bundled by esbuild, so bare Node globals are expected.
+    files: ['packages/obsidian/**/*.{js,mjs}', 'packages/runtime/**/*.{js,jsx,mjs}'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      parserOptions: { ecmaFeatures: { jsx: true } },
+      globals: { ...globals.node, ...globals.browser }
+    },
+    rules: {
+      'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      // Mask tokens use NUL characters so they cannot collide with note text.
+      'no-control-regex': 'off'
     }
   },
   prettier

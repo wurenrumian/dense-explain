@@ -24,6 +24,7 @@ const ALIAS_SCROLL = [
 const MANIFEST = [
   { from: 'vite.config.js', to: 'vite.config.js' },
   { from: 'src/app', to: 'src/app' },
+  { from: 'src/build', to: 'src/build' },
   { from: 'src/components', to: 'src/components' },
   { from: 'src/model', to: 'src/model' },
   { from: 'src/styles', to: 'src/styles' },
