@@ -20,7 +20,7 @@
 - **数据与行为模型**：`DataTable`（中立表格）、`Metric`（头条数字）、`StateMachine`（状态迁移）、`DecisionTree`（分支决策）、`FeedbackLoop`（反馈回路）和 `CodeDiff`（改动对比）。
 - **扩展能力**：`Math`/`MathBlock`（KaTeX 公式）、`Chart`（bar/line/pie 图表）、`Figure`/`FigureRef`（配图与自动图号）、`Cite`/`References`（引用与文献）、`LastReviewed`（审阅日期）。
 - **阅读体验可配置**：`scroll` 把正文收进一条居中阅读柱，左边缘悬停即出目录面板，并自动生成阅读进度；`fontSize`/`scale`/`lineHeight` 可调正文大小。
-- **外观系统**：读者可随时切换配色皮肤（`aurora` 极光冷调 / `ember` 炉火暖调 / `verdant` 苔原森林 / `sakura` 樱雾粉紫 / `noir` 墨白单色）× 明暗模式 × 组件风格（`manuscript` 手稿排版 / `classic` 经典卡片 / `shadcn` 极简界面 / `elastic` 观测面板），选择在 localStorage 持久化；CLI/环境变量可把默认外观烘焙进产物。
+- **外观系统**：读者可随时切换配色皮肤（`aurora` 极光冷调 / `ember` 炉火暖调 / `verdant` 苔原森林 / `sakura` 樱雾粉紫 / `noir` 墨白单色）× 明暗（跟随系统 / 亮色 / 暗色）× 组件风格（`manuscript` 手稿排版 / `classic` 经典卡片 / `shadcn` 极简界面 / `elastic` 观测面板），选择在 localStorage 持久化；CLI/环境变量可把默认外观烘焙进产物。
 - **内容校验**：CLI 在构建前校验外壳、引用、数组形状和资源路径；旧 atlas 文件会报 `ATLAS_REMOVED` 错误并阻止构建。未知 prop 目前会被静默忽略，因此写作时必须查组件参考。
 - **单文件 HTML**：JS/CSS 完全内联，可直接离线打开。字体可能从 Google Fonts 加载，离线时回退到系统字体；Pele 图表也内联进产物，不含图表时则剔除渲染器。本地图片默认外链，需与 `assets/` 一起分发；加 `--inline-assets` 可全部内联，单张图可用 `inline` prop 覆盖。实际体积主要取决于是否使用 KaTeX，以及内联了多少图片。
 
