@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 // Deep imports: see main.jsx (barrel entry cost).
 import Check from 'lucide-react/icons/check';
 import Palette from 'lucide-react/icons/palette';
+import Monitor from 'lucide-react/icons/monitor';
+import Sun from 'lucide-react/icons/sun';
+import Moon from 'lucide-react/icons/moon';
 import { SKINS, COMPONENT_STYLES } from '../model/skins.js';
+
+const MODES = [
+  { id: 'system', label: '跟随系统', icon: Monitor },
+  { id: 'light', label: '浅色', icon: Sun },
+  { id: 'dark', label: '深色', icon: Moon }
+];
 
 function OptionButton({ selected, onClick, children, label }) {
   return (
@@ -20,7 +29,15 @@ function OptionButton({ selected, onClick, children, label }) {
   );
 }
 
-export function SkinPicker({ skin, style, onSkinChange, onStyleChange }) {
+export function SkinPicker({
+  skin,
+  style,
+  mode,
+  showMode = false,
+  onSkinChange,
+  onStyleChange,
+  onModeChange
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
 
@@ -59,6 +76,28 @@ export function SkinPicker({ skin, style, onSkinChange, onStyleChange }) {
       </button>
       {open && (
         <div className="skin-picker-menu" role="listbox" aria-label="外观设置">
+          {showMode && (
+            <>
+              <div className="skin-picker-group">明暗</div>
+              {MODES.map(item => {
+                const Icon = item.icon;
+                return (
+                  <OptionButton
+                    key={item.id}
+                    selected={item.id === mode}
+                    label={`明暗 ${item.label}`}
+                    onClick={() => {
+                      onModeChange(item.id);
+                      setOpen(false);
+                    }}
+                  >
+                    <Icon size={14} className="skin-option-icon" aria-hidden="true" />
+                    <span className="skin-option-label">{item.label}</span>
+                  </OptionButton>
+                );
+              })}
+            </>
+          )}
           <div className="skin-picker-group">配色</div>
           {SKINS.map(item => (
             <OptionButton

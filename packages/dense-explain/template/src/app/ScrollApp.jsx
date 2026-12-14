@@ -15,20 +15,35 @@ import { FigureScopeProvider } from '../components/FigureScope.jsx';
  * the previewed fragment is rendered inside the same reading column, section
  * rhythm and theme as the built page.
  */
-export function ScrollApp({ Document, defaultMode = 'system' }) {
+export function ScrollApp({
+  Document,
+  defaultMode = 'system',
+  appearanceStorageKey,
+  showModeOptions = false
+}) {
   const {
     skin,
     mode: theme,
+    modePreference,
     style,
     setSkin,
     setStyle,
+    setMode,
     toggleMode
-  } = useAppearance({ defaultMode });
+  } = useAppearance({ defaultMode, storageKey: appearanceStorageKey });
 
   return (
     <main className="continuous-page">
       <div className="continuous-toolbar">
-        <SkinPicker skin={skin} style={style} onSkinChange={setSkin} onStyleChange={setStyle} />
+        <SkinPicker
+          skin={skin}
+          style={style}
+          mode={modePreference}
+          showMode={showModeOptions}
+          onSkinChange={setSkin}
+          onStyleChange={setStyle}
+          onModeChange={setMode}
+        />
         <button type="button" onClick={toggleMode} aria-label="切换主题" title="切换主题">
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
