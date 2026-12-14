@@ -1,0 +1,15 @@
+{
+  "name": "dense-explain-obsidian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Obsidian plugin: build a Dense Explain page from a note and open it in Chrome",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "dev": "node esbuild.config.mjs --watch"
+  },
+  "dependencies": {
+    "@mdx-js/mdx": "^3.1.1",
+    "remark-gfm": "^4.0.1"
+  }
+}

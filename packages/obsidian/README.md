@@ -1,0 +1,100 @@
+# Dense Explain for Obsidian
+
+把 vault 里的一篇 Markdown 转成 Dense Explain 的 scroll 页面，并用 Chrome 打开——于是浏览器的 AI 侧栏（Gemini）能读到你正在看的那一页。
+
+## 它怎么工作
+
+```
+笔记.md ──► Obsidian 方言改写 ──► scroll MDX ──► MDX function body ──► HTML
+             双链/嵌入/附件         src/model/    @mdx-js/mdx           复用预构建 runtime
+```
+
+和 CLI 的区别只有一处：CLI 为每篇文档跑一次 Vite（1.4–4.2s，把 React 运行时重新打一遍），插件只编译文档本身（约 20–50ms），运行时来自 `packages/runtime` 的预构建产物：
+
+| 产物 | 体积 | 何时用 |
+| --- | --- | --- |
+| `runtime/lite` | 202 KB + 147 KB | 普通笔记 |
+| `runtime/mermaid` | 872 KB + 147 KB | 有 ```mermaid 图 |
+| `runtime/math` | 460 KB + 1.6 MB | 有公式（KaTeX，字体占大头） |
+| `runtime/full` | 1.1 MB + 1.6 MB | 公式和图表都有 |
+
+四份运行时按需复制，只有用到的 flavour 才会出现在输出目录里；笔记里没有公式时不会付 KaTeX 的代价。
+
+## 输出目录
+
+默认是系统临时目录下的 `dense-explain/`，可在设置里改。目录是扁平且自包含的：
+
+```
+<输出目录>/
+├── index.html                    # 目录页：列出所有已生成页面
+├── 我的笔记.html
+├── 另一篇笔记.html
+├── _assets/<hash>.png            # 内容寻址，多篇共用一张图只存一份
+└── runtime/{lite,mermaid,math,full}/…
+```
+
+页面用 `file://` 直接打开即可；把整份目录挪走或起个本地服务都行。要往外发：**导出单文件 HTML**（入口页 + 内联运行时和图片，跨页链接不可用）或**打包导出**（zip：入口页 + 跟随页 + 附件 + 运行时，链接可用）。
+
+## 双链规则
+
+| 写法 | 结果 |
+| --- | --- |
+| `[[B]]` / `[[B\|别名]]` | 已生成为 `B.html`；在深度内会一起生成；超出深度且页面不存在则指向 `obsidian://open?...` |
+| `[[B#标题]]` | `B.html#标题`，锚点用与页面章节相同的 slug 规则 |
+| `[[#标题]]` / `[[B#^块]]` | 同上；块引用落到所在章节 |
+| `![[B]]` | **不**展开正文，降级为带「（嵌入）」标记的链接 |
+| `![[图片.png]]` / `![[图片.png\|300]]` | 复制到 `<页面>.assets/` 并变成 `![…](…)` |
+| `![[文档.pdf]]` | 复制并变成下载链接 |
+| `[文字](B.md)` / `![](pic.png)` | 与双链同一套解析，指向页面或复制的附件 |
+| `%%注释%%` | 删除 |
+| 代码块里的以上写法 | 原样保留 |
+| `$$…$$` | 转成 `<MathBlock>`，用 KaTeX 渲染 |
+| `$…$` | 转成 `<Math>`；`$5`、`$10.99` 这类金额和代码里的 `$x$` 不转 |
+
+深度 0–3：0 只转当前笔记，1 连同它链接到的笔记一起转（默认）。**深度只决定预生成多少**：写链接时如果目标页面已经在输出目录里，就直接链过去，哪怕超出深度；不存在才回退 `obsidian://`，所以不会出现死链。
+
+## 页面与输出目录的一致性
+
+每个页面都带两条元信息：`<meta name="dense-explain-source">`（出自哪篇笔记）和 `<meta name="dense-explain-hash">`（输入指纹），于是输出目录可以自证：
+
+- **重复打开不重写**（默认开）：指纹 = 预处理后的正文（含最终链接）+ 会影响输出的设置（plain / 配色 / 明暗 / 风格 / 深度）+ runtime 版本。一致就跳过编译和写盘，直接打开——文件、mtime 都不动。正文改一个字、链接从 `obsidian://` 升级成页面、配色换一套，都会让指纹失效并重建。
+- **附件不重复复制**：目标文件大小相同且不比源文件旧就跳过。
+- **runtime 只在插件升级后重写**：靠 `runtime/<flavour>/.version` 标记，不是每次打开都写 1 MB。
+- **生成后自动对齐**：只重建「还指着 `obsidian://`、而目标现在已有页面」的页面，一次最多 25 个、最多扫 300 个页面。
+- **强制重建**：命令「强制重建当前笔记（忽略缓存）」，或关掉设置里的「跳过未变更的页面」。
+- **清理输出目录**：列出对应笔记已经不存在（删除/改名/移出 vault）的页面，确认后删除；没有来源标记的旧页面只提示、不删。
+
+## 开发
+
+```bash
+npm run build:runtime     # 预构建两份 runtime（改 src/ 后要重跑）
+npm run build:obsidian    # 打插件 main.js
+npm run build:plugin      # 两者一起
+node scripts/install-plugin.mjs <vaultDir>   # 装到 <vault>/.obsidian/plugins/dense-explain
+```
+
+测试（不需要 Obsidian，`obsidian` 由 test 里的 stub 顶替）：
+
+```bash
+node --import ./test/register.mjs --test test/    # 在 packages/obsidian 下
+```
+
+## 已知限制
+
+- 只有桌面端：要 `child_process` 拉起 Chrome。
+- 页面里的 `file://` 是否让 Gemini 侧栏拿到页面上下文尚未确认；不行就把输出目录起一个 `127.0.0.1` 静态服务（目录已经自包含，不需要改页面）。
+- 笔记正文嵌入（transclusion）不做；章节结构会冲突。
+- Obsidian 的 callout、`==高亮==`、`#tag` 目前按原文保真输出，不做组件化。
+
+## 首次使用
+
+第一次加载插件会弹一次自检：桌面环境、四份 runtime 是否就位、输出目录是否可写、Chrome 是否找到、当前笔记能不能编译（失败会指到具体行）。任何一项失败都带「怎么修」。之后可以在命令面板搜「Dense Explain: 运行环境自检」随时重跑。
+
+## 和 Folder Bridge 一起用
+
+笔记和附件放在 Folder Bridge 挂载的目录里没问题：
+
+- 读取走 `vault.read` / `metadataCache`，挂载的笔记和普通笔记一样参与双链解析。
+- 附件复制先试 `adapter.getFullPath()`（本地挂载会被映射回真实路径，直接 `fs.copyFile`）；拿不到或路径不存在时回退 `vault.readBinary`，所以 WebDAV / S3 / SFTP 这类没有本地路径的云挂载也能复制出来。
+- 输出目录始终在 vault 之外（默认系统临时目录），不会写进 `readOnly` 的挂载点；页面、附件、runtime 都在输出目录里，自包含。
+

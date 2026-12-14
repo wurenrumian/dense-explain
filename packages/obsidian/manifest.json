@@ -1,0 +1,9 @@
+{
+  "id": "dense-explain",
+  "name": "Dense Explain",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Turn a note into an interactive Dense Explain page and open it in Chrome, so a browser side panel (Gemini) can read along.",
+  "author": "wurenrumian",
+  "isDesktopOnly": true
+}

@@ -1,0 +1,163 @@
+/**
+ * Preflight checks for the onboarding screen and the "自检" command.
+ *
+ * Every check answers one question the first run can fail on: is this the
+ * desktop build, are the prebuilt runtimes where the plugin expects them, can
+ * we write the output directory, can we launch Chrome. Failures carry a hint,
+ * because "something went wrong" is useless the first time you click a menu
+ * item.
+ */
+
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { Platform } from 'obsidian';
+import { chromeCandidates, findChrome } from './open/browser.js';
+import { compileNote } from './render/pipeline.js';
+import { explainCompileError } from './build/error-context.js';
+
+const RUNTIME_FILES = ['lite', 'mermaid'].flatMap(flavour => [
+  path.join(flavour, 'runtime.js'),
+  path.join(flavour, 'runtime.css')
+]);
+
+async function exists(file) {
+  try {
+    await fs.access(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @returns {Promise<Array<{id:string,label:string,status:'ok'|'warn'|'fail',detail:string,fix?:string}>>}
+ */
+export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, outputDir }) {
+  const checks = [];
+  const add = (id, label, status, detail, fix) => checks.push({ id, label, status, detail, fix });
+
+  add(
+    'desktop',
+    '桌面版 Obsidian',
+    Platform.isDesktopApp ? 'ok' : 'fail',
+    Platform.isDesktopApp ? '桌面环境，可以拉起外部浏览器' : '当前是移动端，插件无法调用 Chrome',
+    '本插件只在桌面端可用。'
+  );
+
+  const missing = [];
+  for (const relative of RUNTIME_FILES) {
+    if (!(await exists(path.join(runtimeRoot, relative)))) missing.push(relative);
+  }
+  add(
+    'runtime',
+    '预构建渲染器',
+    missing.length ? 'fail' : 'ok',
+    missing.length
+      ? `缺少 ${missing.join('、')}`
+      : `lite / mermaid 两份都在 ${runtimeRoot}（插件目录 ${pluginDir}）`,
+    '插件目录缺少 runtime/，重新安装插件（或运行 npm run build:plugin 后复制 dist）。'
+  );
+
+  let writable = false;
+  let writeError = '';
+  try {
+    await fs.mkdir(outputDir, { recursive: true });
+    const probe = path.join(outputDir, `.de-probe-${process.pid}`);
+    await fs.writeFile(probe, 'ok');
+    await fs.rm(probe, { force: true });
+    writable = true;
+  } catch (error) {
+    writeError = error.message;
+  }
+  add(
+    'output',
+    '输出目录可写',
+    writable ? 'ok' : 'fail',
+    writable ? outputDir : writeError,
+    '在设置里换一个目录，比如系统临时目录或某个可写的笔记文件夹。'
+  );
+
+  const chrome = findChrome(settings);
+  if (settings.browser === 'default') {
+    add('browser', '浏览器', 'ok', '使用系统默认浏览器打开', 'Chrome 才有 Gemini 侧栏，改设置里的「浏览器」为 Chrome。');
+  } else if (chrome) {
+    add('browser', '浏览器', 'ok', chrome);
+  } else {
+    add(
+      'browser',
+      '浏览器',
+      'warn',
+      `没有在常见位置找到 Chrome，候选路径：${chromeCandidates().join('、')}`,
+      '设置里选「自定义可执行文件」并填 chrome.exe，或改成「系统默认浏览器」。'
+    );
+  }
+
+  const active = app.workspace.getActiveFile();
+  const isNote = active && active.extension === 'md';
+  add(
+    'note',
+    '当前笔记',
+    isNote ? 'ok' : 'warn',
+    isNote ? active.path : '当前没有打开 Markdown 笔记',
+    '打开一篇 .md 笔记再试，或用命令面板搜索「Dense Explain」。'
+  );
+
+  if (isNote) {
+    try {
+      const text = await app.vault.read(active);
+
+      // Dry run: the environment checks above cannot see content-level parse
+      // errors, and those are the ones that fail the first build.
+      try {
+        await compileNote(text, { math: settings.math !== false });
+        add('content', '内容可以编译', 'ok', '预览转换通过，点开不会因语法失败');
+      } catch (error) {
+        const explained = explainCompileError(error, text);
+        add(
+          'content',
+          '内容可以编译',
+          'fail',
+          explained.noteLine
+            ? `第 ${explained.noteLine} 行附近：${explained.noteText}`
+            : explained.reason,
+          '这一处无法转成页面，改掉这一行再试。'
+        );
+      }
+
+      const hasMath = /\$\$[\s\S]+?\$\$|(?<!\$)\$[^$\n]+\$(?!\$)/.test(text);
+      const hasCallout = /^>\s*\[![^\]]+\]/m.test(text);
+      if (hasMath && settings.math === false) {
+        add(
+          'math',
+          '公式语法',
+          'warn',
+          '这篇笔记里有公式，但设置里关闭了公式渲染',
+          '打开设置里的「渲染公式」。'
+        );
+      }
+      if (hasCallout) {
+        add(
+          'callout',
+          'Callout 语法',
+          'warn',
+          '这篇笔记里有 > [!note] 之类的 callout，目前会清掉标记、保留正文',
+          'callout 组件化还没做，属于已知限制。'
+        );
+      }
+    } catch {
+      // Reading the active note is best-effort; a failure here is reported by
+      // the build itself with a better message.
+    }
+  }
+
+  return checks;
+}
+
+/** Short summary for notifications: counts of failures and warnings. */
+export function summarize(checks) {
+  const failed = checks.filter(check => check.status === 'fail').length;
+  const warned = checks.filter(check => check.status === 'warn').length;
+  if (failed) return `${failed} 项未通过`;
+  if (warned) return `${warned} 项提示`;
+  return '全部通过';
+}

@@ -1,0 +1,360 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { TFile } from './obsidian-stub.mjs';
+import { buildProject } from '../src/build/project.js';
+import { reconcileOutput, scanOutput } from '../src/build/reconcile.js';
+import { compileNote } from '../src/render/pipeline.js';
+import { explainCompileError } from '../src/build/error-context.js';
+import { exportBundle } from '../src/build/export.js';
+
+const RUNTIME_ROOT = path.join(import.meta.dirname, '../../runtime/dist');
+const SETTINGS = {
+  depth: 1,
+  plain: false,
+  skin: 'aurora',
+  mode: 'system',
+  style: 'manuscript',
+  keepOutput: true
+};
+
+/** Minimal vault: files on disk, link resolution by basename (Obsidian's default). */
+async function makeVault(files, options = {}) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'de-vault-'));
+  // A Folder Bridge cloud mount has no local path: the adapter hands back a
+  // path that does not exist, and only `readBinary` can reach the file.
+  const mountedElsewhere = options.brokenFullPath ?? false;
+  const entries = [];
+  for (const [rel, content] of Object.entries(files)) {
+    const full = path.join(root, rel);
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    if (typeof content === 'string') await fs.writeFile(full, content, 'utf8');
+    else await fs.writeFile(full, content);
+    entries.push({ path: rel, full });
+  }
+  const abstract = new Map(entries.map(entry => [entry.path, new TFile(entry.path)]));
+  const app = {
+    vault: {
+      getName: () => 'test-vault',
+      getFiles: () => [...abstract.values()],
+      getAbstractFileByPath: p => abstract.get(p) ?? null,
+      read: async file => fs.readFile(path.join(root, file.path), 'utf8'),
+      readBinary: async file => new Uint8Array(await fs.readFile(path.join(root, file.path))),
+      adapter: {
+        getFullPath: p =>
+          mountedElsewhere ? path.join(root, '__mounted-elsewhere__', p) : path.join(root, p)
+      }
+    },
+    metadataCache: {
+      getFirstLinkpathDest: (linkpath, sourcePath) => {
+        const wanted = linkpath.toLowerCase();
+        const keys = [...abstract.keys()];
+        const exact = keys.find(
+          p => p.replace(/\.md$/i, '').toLowerCase() === wanted || p.toLowerCase() === wanted
+        );
+        if (exact) return abstract.get(exact);
+        const sourceDir = path.posix.dirname(sourcePath);
+        const relative = keys.find(p => p.toLowerCase() === `${sourceDir}/${wanted}`.toLowerCase());
+        if (relative) return abstract.get(relative);
+        const byName = keys.find(
+          p => p.replace(/\.md$/i, '').split('/').pop().toLowerCase() === wanted
+        );
+        return byName ? abstract.get(byName) : null;
+      }
+    }
+  };
+  return { root, app, files: abstract };
+}
+
+/** The compiled MDX module a page carries — assertions read emitted links here. */
+function codeOf(html) {
+  const match = html.match(/<script type="application\/json" id="de-doc-code">([\s\S]*?)<\/script>/);
+  // Markdown link destinations are percent-encoded by the compiler (Chinese
+  // section ids, note names), so assertions read the decoded form.
+  return match ? decodeURIComponent(JSON.parse(match[1])) : '';
+}
+
+async function build(files, options = {}) {
+  const vault = options.vault ?? (await makeVault(files, options));
+  const outDir = options.outDir ?? (await fs.mkdtemp(path.join(os.tmpdir(), 'de-out-')));
+  const result = await buildProject({
+    app: vault.app,
+    settings: { ...SETTINGS, ...options.settings },
+    entryFile: new TFile(options.entry ?? 'A.md'),
+    outDir,
+    runtimeRoot: RUNTIME_ROOT
+  });
+  const read = name => fs.readFile(path.join(outDir, name), 'utf8');
+  return { vault, outDir, result, read, code: async name => codeOf(await read(name)) };
+}
+
+test('wikilinks become page links and follow one hop by default', async () => {
+  const { result, code, outDir } = await build({
+    'A.md': '# A\n\n链接 [[B]] 和 [[B|别名]]、[[B#核心机制]]。\n',
+    'B.md': '# B\n\n## 核心机制\n\n内容。\n'
+  });
+  const compiled = await code('A.html');
+  assert.match(compiled, /href: "B\.html"/);
+  assert.match(compiled, /children: "别名"/);
+  assert.match(compiled, /href: "B\.html#核心机制"/);
+  assert.equal(result.pages.length, 2);
+  assert.ok(await fs.stat(path.join(outDir, 'runtime/lite/runtime.js')));
+});
+
+test('depth 0 links out to Obsidian instead of a page that is never built', async () => {
+  const { code } = await build(
+    { 'A.md': '# A\n\n链接 [[B]]。\n', 'B.md': '# B\n' },
+    { settings: { depth: 0 } }
+  );
+  const compiled = await code('A.html');
+  assert.match(compiled, /obsidian:\/\/open\?vault=test-vault&file=B\.md/);
+  assert.doesNotMatch(compiled, /href: "B\.html"/);
+});
+
+test('note embeds degrade to links, image embeds are copied next to the page', async () => {
+  const { code, outDir } = await build({
+    'A.md': '# A\n\n![[B]]\n\n![[pic.png]]\n',
+    'B.md': '# B\n',
+    'pic.png': Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    )
+  });
+  const compiled = await code('A.html');
+  assert.match(compiled, /（嵌入）/);
+  assert.match(compiled, /href: "B\.html"/);
+  assert.match(compiled, /src: "_assets\/[0-9a-f]{16}\.png"/);
+  assert.equal((await fs.readdir(path.join(outDir, '_assets'))).length, 1);
+});
+
+test('unresolved links keep a live obsidian:// target', async () => {
+  const { code } = await build({ 'A.md': '# A\n\n[[不存在的笔记]]\n' });
+  const compiled = await code('A.html');
+  assert.match(compiled, /obsidian:\/\/open\?vault=test-vault&file=不存在的笔记/);
+  assert.doesNotMatch(compiled, /\[\[/);
+});
+
+test('plain markdown links into the vault are resolved too', async () => {
+  const { code } = await build({
+    'A.md': '# A\n\n[去 B](B.md)\n\n![](pic.png)\n',
+    'B.md': '# B\n',
+    'pic.png': Buffer.from('89504e470d0a1a0a', 'hex')
+  });
+  const compiled = await code('A.html');
+  assert.match(compiled, /href: "B\.html"/);
+  assert.match(compiled, /src: "_assets\/[0-9a-f]{16}\.png"/);
+});
+
+test('mermaid notes pick the Pele runtime and get their own copy', async () => {
+  const { read, outDir } = await build({
+    'A.md': '# A\n\n```mermaid\nflowchart LR\n  X --> Y\n```\n'
+  });
+  assert.match(await read('A.html'), /runtime\/mermaid\/runtime\.js/);
+  assert.ok(await fs.stat(path.join(outDir, 'runtime/mermaid/runtime.js')));
+});
+
+test('code fences are never rewritten', async () => {
+  const { code } = await build({
+    'A.md': '# A\n\n```md\n[[B]] ![[pic.png]]\n```\n',
+    'B.md': '# B\n'
+  });
+  assert.match(await code('A.html'), /\[\[B\]\]/);
+});
+
+test('links to pages that already exist are kept even beyond the depth limit', async () => {
+  const first = await build(
+    { 'A.md': '# A\n\n[[B]] 和 [[C]]\n', 'B.md': '# B\n', 'C.md': '# C\n' },
+    { settings: { depth: 0 } }
+  );
+  // Nothing generated yet, so both links point into Obsidian.
+  assert.match(await first.code('A.html'), /obsidian:\/\/open/);
+
+  // Generate C, then rebuild A: C's page exists now, so A links to it even
+  // though the depth limit would refuse to generate it.
+  await build({}, { vault: first.vault, outDir: first.outDir, entry: 'C.md', settings: { depth: 0 } });
+  await build({}, { vault: first.vault, outDir: first.outDir, entry: 'A.md', settings: { depth: 0 } });
+
+  const compiled = await first.code('A.html');
+  assert.match(compiled, /href: "C\.html"/);
+  assert.match(compiled, /obsidian:\/\/open[^"]*B\.md/);
+});
+
+test('reconciling rebuilds pages whose Obsidian fallbacks now have a page', async () => {
+  const first = await build(
+    { 'A.md': '# A\n\n[[B]] 和 [[C]]\n', 'B.md': '# B\n', 'C.md': '# C\n' },
+    { settings: { depth: 0 } }
+  );
+  const before = await first.code('A.html');
+  assert.match(before, /obsidian:\/\/open[^"]*C\.md/);
+
+  await build({}, { vault: first.vault, outDir: first.outDir, entry: 'C.md', settings: { depth: 0 } });
+  const result = await reconcileOutput({
+    app: first.vault.app,
+    settings: { ...SETTINGS, depth: 0 },
+    outDir: first.outDir,
+    runtimeRoot: RUNTIME_ROOT
+  });
+
+  assert.deepEqual(result.rebuilt, ['A.html']);
+  const after = await first.code('A.html');
+  assert.match(after, /href: "C\.html"/);
+  // B still has no page, so its link keeps pointing into Obsidian.
+  assert.match(after, /obsidian:\/\/open[^"]*B\.md/);
+});
+
+test('an unchanged note is not rewritten on the next open', async () => {
+  const first = await build({ 'A.md': '# A\n\n正文。\n' }, { settings: { depth: 0 } });
+  const statBefore = await fs.stat(path.join(first.outDir, 'A.html'));
+  const htmlBefore = await first.read('A.html');
+
+  const second = await build(
+    {},
+    { vault: first.vault, outDir: first.outDir, entry: 'A.md', settings: { depth: 0 } }
+  );
+  assert.equal(second.result.pages[0].skipped, true);
+  const statAfter = await fs.stat(path.join(first.outDir, 'A.html'));
+  // Byte-identical and untouched: no rewrite, no mtime churn.
+  assert.equal(await second.read('A.html'), htmlBefore);
+  assert.equal(statAfter.mtimeMs, statBefore.mtimeMs);
+});
+
+test('editing the note invalidates the fingerprint', async () => {
+  const first = await build({ 'A.md': '# A\n\n旧内容。\n' }, { settings: { depth: 0 } });
+  await fs.writeFile(path.join(first.vault.root, 'A.md'), '# A\n\n新内容。\n', 'utf8');
+  const second = await build(
+    {},
+    { vault: first.vault, outDir: first.outDir, entry: 'A.md', settings: { depth: 0 } }
+  );
+  assert.notEqual(second.result.pages[0].skipped, true);
+  assert.match(await second.code('A.html'), /新内容/);
+});
+
+test('changing a setting that affects output invalidates the fingerprint', async () => {
+  const first = await build({ 'A.md': '# A\n\n正文。\n' }, { settings: { depth: 0 } });
+  const second = await build(
+    {},
+    {
+      vault: first.vault,
+      outDir: first.outDir,
+      entry: 'A.md',
+      settings: { depth: 0, skin: 'ember' }
+    }
+  );
+  assert.notEqual(second.result.pages[0].skipped, true);
+  assert.match(await second.read('A.html'), /var skin = "ember"/);
+});
+
+test('formulas become Math / MathBlock components', async () => {
+  const { code } = await build({
+    'A.md': '# A\n\n行内 $O(\\log n)$ 与块级：\n\n$$\n\\frac{a}{b} = c\n$$\n'
+  });
+  const compiled = await code('A.html');
+  assert.match(compiled, /Math/);
+  assert.match(compiled, /O\(\\\\log n\)/);
+  assert.match(compiled, /MathBlock/);
+  assert.match(compiled, /\\\\frac\{a\}\{b\}/);
+});
+
+test('money and code spans are not turned into formulas', async () => {
+  const { code } = await build({
+    'A.md': '# A\n\n价格 $5 和 $10.99，还有 `$x$` 在代码里。\n'
+  });
+  const compiled = await code('A.html');
+  assert.doesNotMatch(compiled, /formula:/);
+  assert.match(compiled, /\$5/);
+});
+
+test('a note with formulas picks the KaTeX runtime', async () => {
+  const { read, outDir } = await build({ 'A.md': '# A\n\n$$\nx^2\n$$\n' });
+  assert.match(await read('A.html'), /runtime\/math\/runtime\.js/);
+  assert.ok(await fs.stat(path.join(outDir, 'runtime/math/runtime.js')));
+});
+
+test('formulas plus diagrams pick the combined runtime', async () => {
+  const { read } = await build({
+    'A.md': '# A\n\n$$\nx^2\n$$\n\n```mermaid\nflowchart LR\n  X --> Y\n```\n'
+  });
+  assert.match(await read('A.html'), /runtime\/full\/runtime\.js/);
+});
+
+test('math can be turned off', async () => {
+  const { code } = await build(
+    { 'A.md': '# A\n\n行内 $x^2$ 保留原样。\n' },
+    { settings: { math: false } }
+  );
+  assert.doesNotMatch(await code('A.html'), /formula:/);
+});
+
+test('the same attachment used by two notes is stored once', async () => {
+  const { code, outDir } = await build({
+    'A.md': '# A\n\n![[pic.png]]\n',
+    'B.md': '# B\n\n![[pic.png]]\n',
+    'pic.png': Buffer.from('89504e470d0a1a0a', 'hex')
+  });
+  await build({}, { vault: { app: null }, outDir, entry: 'B.md' }).catch(() => {});
+  const files = await fs.readdir(path.join(outDir, '_assets'));
+  assert.equal(files.length, 1);
+  assert.match(await code('A.html'), /_assets\/[0-9a-f]{16}\.png/);
+});
+
+test('compile errors are mapped back to the note line', async () => {
+  const markdown = '# A\n\n正常段落。\n\n这里有一个未闭合的标签 <Foo\n\n结尾。\n';
+  await assert.rejects(
+    () => compileNote(markdown),
+    error => {
+      const explained = explainCompileError(error, markdown);
+      assert.equal(explained.noteLine, 5);
+      assert.match(explained.noteText, /<Foo/);
+      return true;
+    }
+  );
+});
+
+test('export produces a zip with pages, assets and the runtime', async () => {
+  const { outDir } = await build({
+    'A.md': '# A\n\n![[pic.png]]\n\n[[B]]\n',
+    'B.md': '# B\n',
+    'pic.png': Buffer.from('89504e470d0a1a0a', 'hex')
+  });
+  const bundle = await exportBundle({ outDir, slugs: ['A', 'B'], name: 'A' });
+  assert.ok(bundle.bytes > 0);
+  const archive = await fs.readFile(bundle.path);
+  assert.equal(archive.subarray(0, 2).toString('latin1'), 'PK');
+  const text = archive.toString('latin1');
+  for (const name of ['A.html', 'B.html', 'runtime/lite/runtime.js']) {
+    assert.ok(text.includes(name), `zip missing ${name}`);
+  }
+});
+
+test('the output directory gets an index page', async () => {
+  const { outDir } = await build({ 'A.md': '# 标题甲\n' }, { settings: { depth: 0 } });
+  const html = await fs.readFile(path.join(outDir, 'index.html'), 'utf8');
+  assert.match(html, /标题甲/);
+  assert.match(html, /A\.html/);
+});
+
+test('cleanup reports pages whose note no longer exists', async () => {  const first = await build({ 'A.md': '# A\n', 'B.md': '# B\n' }, { settings: { depth: 0 } });
+  await build({}, { vault: first.vault, outDir: first.outDir, entry: 'B.md', settings: { depth: 0 } });
+  const scan = await scanOutput({ app: first.vault.app, outDir: first.outDir });
+  assert.equal(scan.total, 2);
+  // The note disappears from the vault (deleted or renamed).
+  first.vault.files.delete('B.md');
+  const after = await scanOutput({ app: first.vault.app, outDir: first.outDir });
+  assert.deepEqual(after.orphans, [{ name: 'B.html', source: 'B.md' }]);
+});
+
+test('attachments from mounts without a local path are read through the vault API', async () => {  // Folder Bridge cloud mounts (WebDAV/S3/SFTP) answer getFullPath with a path
+  // that does not exist; copying must fall back to readBinary instead of
+  // dropping the image.
+  const { code, outDir } = await build(
+    {
+      'mounted/A.md': '# A\n\n![[pic.png]]\n',
+      'mounted/pic.png': Buffer.from('89504e470d0a1a0a', 'hex')
+    },
+    { brokenFullPath: true, entry: 'mounted/A.md' }
+  );
+  assert.match(await code('mounted--A.html'), /src: "_assets\/[0-9a-f]{16}\.png"/);
+  assert.equal((await fs.readdir(path.join(outDir, '_assets'))).length, 1);
+});

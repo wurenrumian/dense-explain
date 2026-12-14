@@ -1,0 +1,74 @@
+/* Dense Explain — onboarding and diagnostics */
+
+.de-onboarding h2,
+.de-failure h2 {
+  margin-bottom: 0.4em;
+}
+
+.de-intro {
+  color: var(--text-muted);
+  margin-bottom: 1em;
+}
+
+.de-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  margin: 0.8em 0 1em;
+}
+
+.de-check {
+  display: flex;
+  gap: 0.7em;
+  align-items: flex-start;
+}
+
+.de-check-icon {
+  flex: 0 0 1.2em;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.de-check-ok .de-check-icon {
+  color: var(--text-success, #2e7d32);
+}
+
+.de-check-warn .de-check-icon {
+  color: var(--text-warning, #b26a00);
+}
+
+.de-check-fail .de-check-icon {
+  color: var(--text-error, #c62828);
+}
+
+.de-check-label {
+  font-weight: 600;
+}
+
+.de-check-detail {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  word-break: break-word;
+}
+
+.de-check-fix {
+  color: var(--text-normal);
+  font-size: 0.9em;
+  margin-top: 0.15em;
+}
+
+.de-summary {
+  font-weight: 600;
+  margin-bottom: 0.6em;
+}
+
+.de-failure .de-details {
+  max-height: 18em;
+  overflow: auto;
+  font-size: 0.8em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--background-secondary);
+  padding: 0.6em;
+  border-radius: 6px;
+}
