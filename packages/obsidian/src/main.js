@@ -1,7 +1,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
-import { Notice, Plugin, TFile } from 'obsidian';
+import { MarkdownView, Notice, Plugin, TFile } from 'obsidian';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { DenseExplainSettingTab } from './settings-tab.js';
 import { buildProject } from './build/project.js';
@@ -22,6 +22,8 @@ import { reconcileOutput, scanOutput, removeOutputFiles, pruneAssets } from './b
 export default class DenseExplainPlugin extends Plugin {
   settings = { ...DEFAULT_SETTINGS };
   #busy = false;
+  /** Views that already carry the header button. */
+  #decorated = new WeakSet();
 
   async onload() {
     await this.loadSettings();
@@ -29,6 +31,11 @@ export default class DenseExplainPlugin extends Plugin {
     this.addRibbonIcon('file-code', 'Dense Explain：在浏览器打开当前笔记', () => {
       this.openActiveNote();
     });
+
+    // A button in the note header, next to Obsidian's own read/edit toggle:
+    // the page belongs to the note being read, so that is where it is wanted.
+    this.app.workspace.onLayoutReady(() => this.attachNoteActions());
+    this.registerEvent(this.app.workspace.on('layout-change', () => this.attachNoteActions()));
 
     this.addCommand({
       id: 'open-current',
@@ -151,8 +158,35 @@ export default class DenseExplainPlugin extends Plugin {
     await this.saveData(this.settings);
   }
 
-  /** Output directory: the configured one, or <system temp>/dense-explain. */
-  outputDir() {
+  /**
+   * Puts the button on every open note. Obsidian creates views whenever it
+   * likes (new tab, split, restored layout), so this also runs on layout
+   * changes; the WeakSet stops a view from collecting duplicates.
+   */
+  attachNoteActions() {
+    this.app.workspace.iterateAllLeaves(leaf => this.attachNoteAction(leaf.view));
+  }
+
+  attachNoteAction(view) {
+    if (!(view instanceof MarkdownView) || this.#decorated.has(view)) return;
+    if (typeof view.addAction !== 'function') return;
+    this.#decorated.add(view);
+    const button = view.addAction('file-code', 'Dense Explain：在浏览器打开', () => {
+      const file = view.file;
+      if (file instanceof TFile && file.extension === 'md') this.openNote(file);
+      else this.openActiveNote();
+    });
+    // Actions outlive the plugin unless they are taken back on unload.
+    this.register(() => {
+      try {
+        if (button && typeof view.removeAction === 'function') view.removeAction(button);
+      } catch {
+        // The view was already torn down; its header went with it.
+      }
+    });
+  }
+
+  /** Output directory: the configured one, or <system temp>/dense-explain. */  outputDir() {
     if (this.settings.outputDir) return this.settings.outputDir;
     return path.join(os.tmpdir(), 'dense-explain');
   }

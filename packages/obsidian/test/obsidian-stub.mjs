@@ -25,6 +25,27 @@ export class TFile extends TAbstractFile {}
 
 export class TFolder extends TAbstractFile {}
 
+/** A note view: just enough to accept a header action and report its file. */
+export class MarkdownView {
+  constructor(file, leaf = null) {
+    this.file = file;
+    this.leaf = leaf;
+    this.actions = [];
+    this.removed = [];
+  }
+
+  addAction(icon, title, callback) {
+    const action = { icon, title, callback };
+    this.actions.push(action);
+    return action;
+  }
+
+  removeAction(action) {
+    this.removed.push(action);
+    this.actions = this.actions.filter(item => item !== action);
+  }
+}
+
 export class Notice {
   constructor(message) {
     this.message = message;
@@ -42,6 +63,7 @@ export class Plugin {
     this.ribbonIcons = [];
     this.settingTabs = [];
     this.events = [];
+    this.cleanups = [];
     this._data = null;
   }
 
@@ -61,6 +83,11 @@ export class Plugin {
 
   registerEvent(event) {
     this.events.push(event);
+  }
+
+  /** Records teardown callbacks, the way a real plugin would run them. */
+  register(callback) {
+    this.cleanups.push(callback);
   }
 
   registerDomEvent() {}
