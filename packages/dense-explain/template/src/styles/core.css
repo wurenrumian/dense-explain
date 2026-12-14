@@ -211,6 +211,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 .skin-option:hover { background: var(--bg-subtle); }
 .skin-option.active { background: var(--bg-highlight); color: var(--text-accent); }
 .skin-option-label { flex: 1; }
+.skin-option-icon { flex: none; }
 .skin-picker-group {
   padding: 6px 9px 3px;
   color: var(--text-dim);

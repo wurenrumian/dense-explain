@@ -87,6 +87,32 @@ test('system is the fallback when the carrier asks for it', () => {
   assert.equal(readStoredAppearance(undefined).mode, 'system');
 });
 
+test('a carrier with its own key ignores the shared CLI preference and legacy keys', () => {
+  freshStorage({
+    getItem: key => {
+      if (key === 'concept_atlas_appearance')
+        return JSON.stringify({ mode: 'light', skin: 'noir', style: 'shadcn' });
+      if (key === 'concept_atlas_theme') return 'light';
+      return null;
+    }
+  });
+  const appearance = readStoredAppearance('system', 'dense_explain_obsidian_appearance');
+  assert.equal(appearance.mode, 'system');
+  assert.notEqual(appearance.skin, 'noir');
+});
+
+test('a carrier key still honours its own stored appearance', () => {
+  freshStorage({
+    getItem: key =>
+      key === 'dense_explain_obsidian_appearance'
+        ? JSON.stringify({ mode: 'dark', skin: 'noir' })
+        : null
+  });
+  const appearance = readStoredAppearance('system', 'dense_explain_obsidian_appearance');
+  assert.equal(appearance.mode, 'dark');
+  assert.equal(appearance.skin, 'noir');
+});
+
 test('systemColorMode resolves the OS preference and degrades to light', () => {
   delete globalThis.window;
   assert.equal(systemColorMode(), 'light');

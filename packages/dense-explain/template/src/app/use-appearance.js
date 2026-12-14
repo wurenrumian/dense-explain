@@ -38,10 +38,10 @@ const BUILD_DEFAULT_STYLE =
     ? normalizeStyle(__ATLAS_DEFAULT_STYLE__) || DEFAULT_STYLE
     : DEFAULT_STYLE;
 
-function readStoredAppearance(fallbackMode) {
+function readStoredAppearance(fallbackMode, storageKey = STORAGE_KEY) {
   const fallback = normalizeMode(fallbackMode, 'system');
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
@@ -58,15 +58,19 @@ function readStoredAppearance(fallbackMode) {
     // reading it can itself throw (private mode), which used to crash the
     // useState initializer.
   }
-  try {
-    for (const key of LEGACY_KEYS) {
-      const legacy = localStorage.getItem(key);
-      if (legacy === 'dark' || legacy === 'light') {
-        return { skin: BUILD_DEFAULT_SKIN, mode: legacy, style: BUILD_DEFAULT_STYLE };
+  // Legacy keys are global to the file:// origin and belong to the CLI
+  // carrier; a carrier with its own key must start from its own defaults.
+  if (storageKey === STORAGE_KEY) {
+    try {
+      for (const key of LEGACY_KEYS) {
+        const legacy = localStorage.getItem(key);
+        if (legacy === 'dark' || legacy === 'light') {
+          return { skin: BUILD_DEFAULT_SKIN, mode: legacy, style: BUILD_DEFAULT_STYLE };
+        }
       }
+    } catch {
+      // Storage unavailable: fall through to the defaults.
     }
-  } catch {
-    // Storage unavailable: fall through to the defaults.
   }
   return { skin: BUILD_DEFAULT_SKIN, mode: fallback, style: BUILD_DEFAULT_STYLE };
 }
@@ -79,10 +83,14 @@ export { readStoredAppearance, normalizeMode, systemColorMode };
  * Shared appearance state for the scroll carrier: palette (`data-skin`) x mode
  * (`data-theme`) x component style pack (`data-style`). Applies the attributes
  * on <html> and persists the choice under one localStorage key.
+ *
+ * `storageKey` lets a carrier keep its own preference. Every `file://` page
+ * shares one origin, so without it a choice made on a CLI page would override
+ * the Obsidian plugin's configured default forever.
  */
-export function useAppearance({ defaultMode = 'system' } = {}) {
+export function useAppearance({ defaultMode = 'system', storageKey = STORAGE_KEY } = {}) {
   const [appearance, setAppearance] = useState(() =>
-    readStoredAppearance(BUILD_DEFAULT_MODE || defaultMode)
+    readStoredAppearance(BUILD_DEFAULT_MODE || defaultMode, storageKey)
   );
   const [systemMode, setSystemMode] = useState(systemColorMode);
 
@@ -106,11 +114,11 @@ export function useAppearance({ defaultMode = 'system' } = {}) {
     document.documentElement.setAttribute('data-theme', resolvedMode);
     document.documentElement.setAttribute('data-style', appearance.style);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(appearance));
+      localStorage.setItem(storageKey, JSON.stringify(appearance));
     } catch {
       // Storage may be unavailable (private mode); switching still works in-memory.
     }
-  }, [appearance, resolvedMode]);
+  }, [appearance, resolvedMode, storageKey]);
 
   const setSkin = useCallback(skin => {
     setAppearance(prev => ({ ...prev, skin: normalizeSkin(skin) || prev.skin }));
