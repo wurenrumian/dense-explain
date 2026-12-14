@@ -1,19 +1,10 @@
 #!/usr/bin/env node
-import {
-  access,
-  constants,
-  copyFile,
-  cp,
-  mkdir,
-  readFile,
-  rm,
-  rename,
-  writeFile
-} from 'node:fs/promises';
+import { access, constants, cp, mkdir, readFile, rm, rename, writeFile } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeMdxSource, countBySeverity } from '../template/src/model/validate-content.js';
+import { MDX_ATTRIBUTION_COMMENT } from '../template/src/model/attribution.js';
 // Vite and the Markdown converter are loaded lazily (see loadViteBuild /
 // loadConverter below): `validate` on .mdx, `help`, `create` and `guide`
 // would otherwise pay their import cost (~0.3s) for nothing.
@@ -289,7 +280,11 @@ if (command === 'guide') {
     process.exit(1);
   }
   await mkdir(path.dirname(output), { recursive: true });
-  await copyFile(source, output);
+  const guide = await readFile(source, 'utf8');
+  const guideWithAttribution = guide.startsWith(MDX_ATTRIBUTION_COMMENT)
+    ? guide
+    : `${MDX_ATTRIBUTION_COMMENT}\n${guide}`;
+  await writeFile(output, guideWithAttribution, 'utf8');
   const assetsSource = path.join(templateRoot, 'references', 'assets');
   const assetsTarget = path.join(path.dirname(output), 'assets');
   if ((await exists(assetsSource)) && path.resolve(assetsSource) !== path.resolve(assetsTarget)) {
@@ -309,6 +304,7 @@ if (command === 'create' || command === 'new') {
   }
   await mkdir(path.dirname(output), { recursive: true });
   const template = `\
+${MDX_ATTRIBUTION_COMMENT}
 {/* shell 的 title 会成为浏览器标签页标题；页面图标固定为 📃。请把“主题名称”改成真实标题。 */}
 <ScrollDocument>
   <ScrollHeader title="主题名称">用一两句话说明主题、背景和读者应该带走的判断。</ScrollHeader>

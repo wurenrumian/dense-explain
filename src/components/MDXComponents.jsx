@@ -8,6 +8,7 @@ import X from 'lucide-react/icons/x';
 import 'katex/dist/katex.min.css';
 import { registerReferences, subscribeReferences, getReferenceIndex } from '../model/citations.js';
 import { registerFigure, subscribeFigures, getFigureNumber } from '../model/figures.js';
+import { PROJECT_URL } from '../model/attribution.js';
 import { useFigureScope } from './FigureScope.jsx';
 
 // Pele renders Mermaid-syntax charts to SVG. It themes itself from the
@@ -1232,7 +1233,16 @@ export function ScrollDocument({
             </div>
           </>
         )}
-        <div className="continuous-content">{children}</div>
+        <div className="continuous-content">
+          {children}
+          <footer className="continuous-credit">
+            本页由{' '}
+            <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer">
+              Dense Explain
+            </a>{' '}
+            生成
+          </footer>
+        </div>
       </ScrollOutlineContext.Provider>
     </article>
   );
