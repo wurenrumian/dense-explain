@@ -10,7 +10,7 @@ const rootElement = document.getElementById('root');
 if (rootElement) {
   ReactDOM.createRoot(rootElement).render(
     <React.StrictMode>
-      <ScrollApp Document={UserDocument} />
+      <ScrollApp Document={UserDocument} showModeOptions />
     </React.StrictMode>
   );
 }
