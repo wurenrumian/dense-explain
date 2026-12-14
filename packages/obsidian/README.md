@@ -72,13 +72,13 @@
 ## 开发
 
 ```bash
-npm run build:runtime     # 预构建两份 runtime（改 src/ 后要重跑）
+npm run build:runtime     # 预构建四份 runtime（改 src/ 后要重跑）
 npm run build:obsidian    # 打插件 main.js
 npm run build:plugin      # 两者一起
 node scripts/install-plugin.mjs <vaultDir>   # 装到 <vault>/.obsidian/plugins/dense-explain
 ```
 
-测试（不需要 Obsidian，`obsidian` 由 test 里的 stub 顶替）：
+测试（不需要 Obsidian，`obsidian` 由 test 里的 stub 顶替；**先跑一次 `npm run build:runtime`**，测试会从 `packages/runtime/dist` 复制 runtime）：
 
 ```bash
 node --import ./test/register.mjs --test test/    # 在 packages/obsidian 下
