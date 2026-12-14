@@ -8,6 +8,8 @@
  * never invents claims.
  */
 
+import { MDX_ATTRIBUTION_COMMENT } from './attribution.js';
+
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
 
 /** Mirrors `slugify` in MDXComponents.jsx so generated ids match the shell. */
@@ -558,7 +560,7 @@ export function convertMarkdownToScroll(source, options = {}) {
   const summary = (meta.summary || meta.description || '').trim();
   const plain = Boolean(options.plain);
 
-  const out = ['<ScrollDocument>'];
+  const out = [MDX_ATTRIBUTION_COMMENT, '<ScrollDocument>'];
   out.push(
     summary
       ? `  <ScrollHeader title="${escapeAttr(title)}">${sanitizeText(summary)}</ScrollHeader>`

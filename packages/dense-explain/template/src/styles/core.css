@@ -1939,6 +1939,27 @@ html[data-carrier='scroll'] #root {
   min-width: 0;
 }
 
+/* Provenance footer: quiet enough to sit under the last section, but present
+   in every carrier (CLI build, preview, Obsidian page). */
+.continuous-credit {
+  margin: 48px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+.continuous-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.continuous-credit a:hover {
+  color: var(--text-secondary);
+}
+
 .scroll-toc-trigger {
   position: fixed;
   top: 50%;
