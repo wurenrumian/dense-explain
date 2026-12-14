@@ -237,7 +237,8 @@ function escapePipesInCodeSpans(line) {
   return out;
 }
 
-function splitTableRow(line) {  const trimmed = line.trim().replace(/\\\|/g, '__ATLAS_PIPE__');
+function splitTableRow(line) {
+  const trimmed = line.trim().replace(/\\\|/g, '__ATLAS_PIPE__');
   const body = trimmed.replace(/^\|/, '').replace(/\|$/, '');
   return body.split('|').map(cell => cell.replace(/__ATLAS_PIPE__/g, '|').trim());
 }

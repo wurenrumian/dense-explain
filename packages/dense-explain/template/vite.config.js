@@ -164,7 +164,6 @@ function inlineMdxAssets() {
   };
 }
 
-
 /**
  * Bakes the compile-time appearance defaults into the carrier HTML.
  *
