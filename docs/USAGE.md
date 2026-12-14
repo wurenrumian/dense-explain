@@ -140,10 +140,10 @@ npx dense-explain paper.mdx --inline-assets
 每个页面都提供读者可见的外观菜单：
 
 - 配色：`aurora`、`ember`、`verdant`、`sakura`、`noir`。
-- 明暗：亮色 / 暗色。
+- 明暗：跟随系统 / 亮色 / 暗色（工具栏太阳/月亮按钮仍是快速切换）。
 - 组件风格：`manuscript`、`classic`、`shadcn`、`elastic`。
 
-默认是 **aurora × manuscript × 跟随系统**（未指定 `--default-mode` 时），选择保存在 localStorage，手动切换后以手动档为准。需要不同的编译期默认值时：
+默认是 **aurora × manuscript × 跟随系统**（未指定 `--default-mode` 时），选择保存在 localStorage，手动切换后以手动档为准；想恢复自动跟随，在外观菜单里选一次「跟随系统」。需要不同的编译期默认值时：
 
 ```bash
 npx dense-explain paper.mdx \
