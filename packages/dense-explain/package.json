@@ -7,7 +7,7 @@
     "dense-explain": "bin/cli.mjs"
   },
   "scripts": {
-    "prepack": "node ../../scripts/sync-template.mjs"
+    "prepack": "node ../../scripts/sync-template.mjs && node ../../scripts/clean-pack.mjs"
   },
   "files": [
     "bin",

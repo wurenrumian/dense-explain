@@ -24,4 +24,12 @@ test('the npm tarball contains the complete portable skill', () => {
   ]) {
     assert.ok(output.includes(required), `npm tarball is missing ${required}`);
   }
+
+  // Vite writes its dependency cache under the template; `files: ["template"]`
+  // would otherwise ship it (6.1.0 packed ~50 cache files and 2.2 MB).
+  assert.doesNotMatch(
+    output,
+    /template[\\/]node_modules/,
+    'npm tarball contains the template build cache'
+  );
 });
