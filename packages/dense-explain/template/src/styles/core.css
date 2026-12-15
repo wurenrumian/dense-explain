@@ -1982,7 +1982,7 @@ html[data-carrier='scroll'] #root {
   font-weight: 600;
   letter-spacing: 0.24em;
   writing-mode: vertical-rl;
-  opacity: 0.5;
+  opacity: 0.75;
   transition:
     opacity var(--motion-base) var(--ease-standard),
     color var(--motion-base) var(--ease-standard),
@@ -2011,9 +2011,10 @@ html[data-carrier='scroll'] #root {
   bottom: 0;
   left: 0;
   z-index: 71;
-  /* Keep the panel inside the page margin whenever there is one, so opening it
-     never cuts into the reading column. */
-  width: min(320px, max(240px, calc((100vw - 880px) / 2)));
+  /* Follow the page margin so opening the panel does not cut into the reading
+     column; keep a small gap and shrink down to a usable 160px drawer before
+     letting it overlap on narrow screens. */
+  width: clamp(160px, calc((100vw - 880px) / 2 - 12px), 320px);
   padding: 20px 20px 32px;
   overflow-y: auto;
   overscroll-behavior: contain;
