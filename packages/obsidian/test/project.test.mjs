@@ -70,7 +70,9 @@ async function makeVault(files, options = {}) {
 
 /** The compiled MDX module a page carries — assertions read emitted links here. */
 function codeOf(html) {
-  const match = html.match(/<script type="application\/json" id="de-doc-code">([\s\S]*?)<\/script>/);
+  const match = html.match(
+    /<script type="application\/json" id="de-doc-code">([\s\S]*?)<\/script>/
+  );
   // Markdown link destinations are percent-encoded by the compiler (Chinese
   // section ids, note names), so assertions read the decoded form.
   return match ? decodeURIComponent(JSON.parse(match[1])) : '';
@@ -164,6 +166,21 @@ test('pages keep their own appearance key and expose the mode menu', async () =>
   assert.match(html, /defaultMode: "system"/);
 });
 
+test('wide sections stay inside the reading column on Obsidian pages', async () => {
+  const { read, code } = await build({
+    'A.md': '# A\n\n## 数据\n\n| 名称 | 值 |\n| --- | --- |\n| 测试 | 1 |\n'
+  });
+  assert.match(await code('A.html'), /wide:\s*true/);
+  const html = await read('A.html');
+  assert.match(html, /\.continuous-section\.continuous-section-wide\s*\{[^}]*width:\s*auto;/);
+  assert.match(html, /\.continuous-section\.continuous-section-wide\s*\{[^}]*margin-left:\s*0;/);
+  // The page override must come after the renderer stylesheet that defines wide.
+  assert.ok(
+    html.indexOf('.continuous-section.continuous-section-wide') > html.indexOf('runtime.css'),
+    'page width override should follow the runtime stylesheet'
+  );
+});
+
 test('code fences are never rewritten', async () => {
   const { code } = await build({
     'A.md': '# A\n\n```md\n[[B]] ![[pic.png]]\n```\n',
@@ -182,8 +199,14 @@ test('links to pages that already exist are kept even beyond the depth limit', a
 
   // Generate C, then rebuild A: C's page exists now, so A links to it even
   // though the depth limit would refuse to generate it.
-  await build({}, { vault: first.vault, outDir: first.outDir, entry: 'C.md', settings: { depth: 0 } });
-  await build({}, { vault: first.vault, outDir: first.outDir, entry: 'A.md', settings: { depth: 0 } });
+  await build(
+    {},
+    { vault: first.vault, outDir: first.outDir, entry: 'C.md', settings: { depth: 0 } }
+  );
+  await build(
+    {},
+    { vault: first.vault, outDir: first.outDir, entry: 'A.md', settings: { depth: 0 } }
+  );
 
   const compiled = await first.code('A.html');
   assert.match(compiled, /href: "C\.html"/);
@@ -198,7 +221,10 @@ test('reconciling rebuilds pages whose Obsidian fallbacks now have a page', asyn
   const before = await first.code('A.html');
   assert.match(before, /obsidian:\/\/open[^"]*C\.md/);
 
-  await build({}, { vault: first.vault, outDir: first.outDir, entry: 'C.md', settings: { depth: 0 } });
+  await build(
+    {},
+    { vault: first.vault, outDir: first.outDir, entry: 'C.md', settings: { depth: 0 } }
+  );
   const result = await reconcileOutput({
     app: first.vault.app,
     settings: { ...SETTINGS, depth: 0 },
@@ -344,8 +370,12 @@ test('the output directory gets an index page', async () => {
   assert.match(html, /A\.html/);
 });
 
-test('cleanup reports pages whose note no longer exists', async () => {  const first = await build({ 'A.md': '# A\n', 'B.md': '# B\n' }, { settings: { depth: 0 } });
-  await build({}, { vault: first.vault, outDir: first.outDir, entry: 'B.md', settings: { depth: 0 } });
+test('cleanup reports pages whose note no longer exists', async () => {
+  const first = await build({ 'A.md': '# A\n', 'B.md': '# B\n' }, { settings: { depth: 0 } });
+  await build(
+    {},
+    { vault: first.vault, outDir: first.outDir, entry: 'B.md', settings: { depth: 0 } }
+  );
   const scan = await scanOutput({ app: first.vault.app, outDir: first.outDir });
   assert.equal(scan.total, 2);
   // The note disappears from the vault (deleted or renamed).
@@ -354,7 +384,8 @@ test('cleanup reports pages whose note no longer exists', async () => {  const f
   assert.deepEqual(after.orphans, [{ name: 'B.html', source: 'B.md' }]);
 });
 
-test('attachments from mounts without a local path are read through the vault API', async () => {  // Folder Bridge cloud mounts (WebDAV/S3/SFTP) answer getFullPath with a path
+test('attachments from mounts without a local path are read through the vault API', async () => {
+  // Folder Bridge cloud mounts (WebDAV/S3/SFTP) answer getFullPath with a path
   // that does not exist; copying must fall back to readBinary instead of
   // dropping the image.
   const { code, outDir } = await build(

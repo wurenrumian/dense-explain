@@ -28,7 +28,19 @@ const APPEARANCE_KEY = 'dense_explain_obsidian_appearance';
  * Bumped when the page shell changes in a way that must invalidate pages that
  * are otherwise unchanged. The fingerprint in `build/page-meta.js` includes it.
  */
-export const PAGE_TEMPLATE_VERSION = 2;
+export const PAGE_TEMPLATE_VERSION = 3;
+
+/**
+ * Obsidian pages keep a single reading column. Tables that the Markdown
+ * converter marks `wide` still scroll inside the column rather than letting
+ * one table widen the whole section.
+ */
+const PAGE_CSS = `<style>
+.continuous-section.continuous-section-wide {
+  width: auto;
+  margin-left: 0;
+}
+</style>`;
 
 /**
  * Applies the stored appearance before first paint so the page never flashes
@@ -119,6 +131,7 @@ ${
 ${appearanceBoot(defaults)}
 ${FONTS}
 ${headAssets}
+${PAGE_CSS}
 </head>
 <body>
 <div id="root"></div>
