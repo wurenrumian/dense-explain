@@ -4,7 +4,7 @@ import { MarkdownView, Notice, Plugin, TFile } from 'obsidian';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { DenseExplainSettingTab } from './settings-tab.js';
 import { buildProject } from './build/project.js';
-import { openPage, openFolder } from './open/browser.js';
+import { openPage, openFolder, closeOutputServers } from './open/browser.js';
 import { inlinePage, exportBundle } from './build/export.js';
 import { runDiagnostics } from './diagnostics.js';
 import { explainCompileError } from './build/error-context.js';
@@ -27,6 +27,8 @@ export default class DenseExplainPlugin extends Plugin {
 
   async onload() {
     await this.loadSettings();
+    // Stop any loopback static servers when the plugin is disabled/reloaded.
+    this.register(() => closeOutputServers());
     // One-time move of the old temp/cache default output when the user has not
     // configured an explicit output directory.
     if (typeof this.app.vault?.adapter?.exists === 'function') {
@@ -262,7 +264,7 @@ export default class DenseExplainPlugin extends Plugin {
       new Notice(`Dense Explain：已生成 ${result.pages.length} 个页面`);
       return;
     }
-    const opened = openPage(result.entryPath, this.settings);
+    const opened = await openPage(result.entryPath, this.settings);
     if (!opened.ok) {
       new FailureModal(this.app, {
         title: '打不开浏览器',

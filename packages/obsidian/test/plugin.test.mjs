@@ -76,6 +76,7 @@ test('defaults are applied on top of stored data', async () => {
   assert.equal(plugin.settings.depth, 2);
   assert.equal(plugin.settings.math, true);
   assert.equal(plugin.settings.indexPage, true);
+  assert.equal(plugin.settings.serveLocally, true);
   assert.equal(plugin.settings.onboarded, false);
 });
 

@@ -66,6 +66,18 @@ export class DenseExplainSettingTab extends PluginSettingTab {
     }
 
     new Setting(containerEl)
+      .setName('通过本地服务打开')
+      .setDesc(
+        '在 127.0.0.1 启动只读静态服务再打开页面，让 Chrome 的 Gemini 侧栏能把页面当普通网页读取；关闭则直接用 file:// 打开。'
+      )
+      .addToggle(toggle =>
+        toggle.setValue(this.plugin.settings.serveLocally !== false).onChange(async value => {
+          this.plugin.settings.serveLocally = value;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
       .setName('跟随双链深度')
       .setDesc('0 = 只转当前笔记；1 = 连同直接链接到的笔记一起生成；最多 3。超出深度的链接指回 Obsidian。')
       .addSlider(slider =>

@@ -24,6 +24,8 @@ export const DEFAULT_SETTINGS = {
   math: true,
   /** Open the browser right after building. */
   openAfterBuild: true,
+  /** Serve generated pages from 127.0.0.1 instead of file:// (Gemini side panel). */
+  serveLocally: true,
   /** Keep generated pages between runs; off = clear the output dir first. */
   keepOutput: true,
   /** Skip rewriting a page when its inputs are unchanged (fingerprint match). */
