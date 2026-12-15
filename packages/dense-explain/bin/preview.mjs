@@ -141,11 +141,37 @@ export function wrapFixtureSource(source, { fallbackTitle = 'Preview' } = {}) {
   };
 }
 
-function printUsage() {
-  console.log(`Usage: npx dense-explain preview <input.mdx|input.md> [options]
+/** `.mmd` / `.mermaid` are accepted directly by preview and the live server. */
+export function isMermaidInput(file) {
+  return ['.mmd', '.mermaid'].includes(path.extname(file).toLowerCase());
+}
 
-Builds a fragment or document through the real scroll pipeline and writes a
-single-file preview. Without -o it lands beside the input.
+/**
+ * Wraps raw Mermaid source in the real reading carrier as a single diagram.
+ * The chart is passed as a JSON string expression so quotes, backticks and
+ * `${...}` in labels survive MDX/JSX without touching the diagram source.
+ */
+export function mermaidPreviewSource(source, { fallbackTitle = 'Mermaid' } = {}) {
+  const title = (fallbackTitle || 'Mermaid').trim() || 'Mermaid';
+  const chart = source.replace(/^\uFEFF/, '');
+  return {
+    source:
+      `<ScrollDocument>\n` +
+      `  <ScrollHeader title="${escapeAttr(title)}" />\n` +
+      `  <ScrollSection id="preview">\n` +
+      `    <Mermaid title="${escapeAttr(title)}" chart={${JSON.stringify(chart)}} />\n` +
+      `  </ScrollSection>\n` +
+      `</ScrollDocument>\n`,
+    title,
+    fragment: true
+  };
+}
+
+function printUsage() {
+  console.log(`Usage: npx dense-explain preview <input.mdx|input.md|input.mmd|input.mermaid> [options]
+
+Builds a fragment, document or raw Mermaid diagram through the real scroll
+pipeline and writes a single-file preview. Without -o it lands beside the input.
 
   -o, --output <file|dir>      Output HTML file, or a directory
   --out-dir <dir>              Output directory when -o is omitted
@@ -157,7 +183,7 @@ single-file preview. Without -o it lands beside the input.
   --png-selector <css>         Capture only the element matching this selector
   --png-section <title>        Capture the section whose heading matches
   --png-output <file>          Screenshot path (default: <output>.png); implies --png
-  --png-pad <px>               Padding around a selector/section capture
+  --png-pad <px>               Padding around a selector/section capture (default 16)
   --png-width <px>             Viewport width (default 1440)
   --png-height <px>            Viewport height for layout; full-page height is automatic
   --png-wait <ms>              Max wait for React/fonts (default 5000)
@@ -195,6 +221,13 @@ function parsePositiveInt(value, flag) {
   return parsed;
 }
 
+function parseNonNegativeInt(value, flag) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 0)
+    fail(`${flag} needs a non-negative integer, got: ${value}`);
+  return parsed;
+}
+
 function parseArgs(argv) {
   const options = {
     input: null,
@@ -214,7 +247,11 @@ function parseArgs(argv) {
     pngWidth: 1440,
     pngHeight: 1000,
     pngWait: 5000,
-    pngPad: 0,
+    // A range capture cropped to the element's exact box puts its bottom
+    // border (or box-shadow) on the final pixel row, where it looks clipped
+    // once the PNG is scaled. Leave breathing room by default; --png-pad 0
+    // restores the tight crop.
+    pngPad: 16,
     pngSelector: null,
     pngSection: null,
     pngOutput: null,
@@ -264,7 +301,7 @@ function parseArgs(argv) {
       else if (arg === '--png-width') options.pngWidth = parsePositiveInt(value, arg);
       else if (arg === '--png-height') options.pngHeight = parsePositiveInt(value, arg);
       else if (arg === '--png-wait') options.pngWait = parsePositiveInt(value, arg);
-      else if (arg === '--png-pad') options.pngPad = parsePositiveInt(value, arg);
+      else if (arg === '--png-pad') options.pngPad = parseNonNegativeInt(value, arg);
       else if (arg === '--png-selector') options.pngSelector = value;
       else if (arg === '--png-section') options.pngSection = value;
       else if (arg === '--png-output') options.pngOutput = value;
@@ -866,7 +903,8 @@ async function runPreview(argv) {
 
   const input = path.resolve(options.input);
   const ext = path.extname(input).toLowerCase();
-  if (!['.mdx', '.md'].includes(ext)) fail(`Not an .mdx or .md file: ${input}`);
+  if (!['.mdx', '.md', '.mmd', '.mermaid'].includes(ext))
+    fail(`Not an .mdx, .md, .mmd or .mermaid file: ${input}`);
   try {
     statSync(input);
   } catch {
@@ -890,7 +928,12 @@ async function runPreview(argv) {
   let title = null;
   let fragment = false;
 
-  if (ext === '.md') {
+  if (isMermaidInput(input)) {
+    const wrapped = mermaidPreviewSource(raw, { fallbackTitle: path.basename(input, ext) });
+    source = wrapped.source;
+    title = wrapped.title;
+    fragment = wrapped.fragment;
+  } else if (ext === '.md') {
     // The converter always emits a full ScrollDocument, so no wrapper is needed.
     const { convertMarkdownToScroll } = await import('../template/src/model/convert-markdown.js');
     source = convertMarkdownToScroll(raw, {

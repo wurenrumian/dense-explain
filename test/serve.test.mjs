@@ -116,6 +116,13 @@ test(
       assert.equal(byDoc.ok, true);
       assert.match(byDoc.doc, /page\.mdx$/);
 
+      // Raw Mermaid files are wrapped into a temporary diagram page.
+      const diagramPath = path.join(root, 'diagram.mmd');
+      await writeFile(diagramPath, 'flowchart TB\n  A[开始] --> B[结束]\n', 'utf8');
+      const byDiagram = await (await post('/render', { doc: diagramPath })).json();
+      assert.equal(byDiagram.ok, true);
+      assert.match(byDiagram.url, /\?state=/);
+
       await post('/close', {});
       await new Promise(resolve => child.once('exit', resolve));
     } finally {

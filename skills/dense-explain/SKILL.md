@@ -34,7 +34,7 @@ description: 把主题、source document 或现成的 Markdown 文件整理成�
    npx dense-explain <file>.mdx [-o out.html]
    ```
    校验错误（error）会阻止构建。只有有明确理由时才使用 `--no-validate`。`.md` 一般直接编译出 HTML（`npx dense-explain <file>.md [-o out.html]`）；直转不保留中间 MDX 文件（构建时临时落盘后删除），只有用户明确要留底或审计转换结果时才加 `--emit-mdx <path>`，不要把它当默认交付物。
-7. **验证结果。** 确认 HTML 文件存在。需要看局部最终效果、或没有浏览器工具时，用 `preview` 校验并截图（等待 React 挂载并尽量等字体，比自行截屏可靠）。同一文档要反复改、反复看，或由多个 agent 轮流修改/评审时，用 `preview <file> --live [--png] [--png-section <标题>]`（`--json` 返回 `url`/`png`）；它复用全机共享的预览 server，规则见下节。交付前仍用不带 `--live` 的 `preview`/build 确认单文件产物。有浏览器工具时也可打开页面，检查标题、目录导航与每个图表、流程图、配图、标签页和引用，修复空白或损坏的交互；否则说明未验证范围。
+7. **验证结果。** 确认 HTML 文件存在。需要看局部最终效果、或没有浏览器工具时，用 `preview` 校验并截图（等待 React 挂载并尽量等字体，比自行截屏可靠）。同一文档要反复改、反复看，或由多个 agent 轮流修改/评审时，用 `preview <file> --live [--png] [--png-section <标题>]`（`--json` 返回 `url`/`png`）；它复用全机共享的预览 server，规则见下节。单独迭代 Mermaid 图时可直接 `preview diagram.mmd --png`（`.mmd`/`.mermaid` 自动包成单图页面）。交付前仍用不带 `--live` 的 `preview`/build 确认单文件产物。有浏览器工具时也可打开页面，检查标题、目录导航与每个图表、流程图、配图、标签页和引用，修复空白或损坏的交互；否则说明未验证范围。
 8. **报告结果。** 说明 HTML 路径、校验结果、重构/合并/删除的源材料，以及实际适用的限制；手写流程再给出 MDX 路径，直转流程只有在显式使用 `--emit-mdx` 时才提中间 MDX 路径。图表不依赖图表 CDN（diagrams need no chart CDN），但字体可能远程加载，本地图片除非内联否则仍为链接。不要声称验证过未实际检查的交互。
 
 ## 迭代与多 agent：共用预览 server

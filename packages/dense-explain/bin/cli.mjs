@@ -40,10 +40,10 @@ function usage() {
   );
   console.log('  npx dense-explain render <input.mdx|input.md>... [-o output.html|dir]');
   console.log(
-    '  npx dense-explain preview <input.mdx|input.md> [--live] [--png] [--png-selector <css>|--png-section <title>] [--png-output <file>] [-o output.html|dir]'
+    '  npx dense-explain preview <input.mdx|input.md|input.mmd|input.mermaid> [--live] [--png] [--png-selector <css>|--png-section <title>] [--png-output <file>] [-o output.html|dir]'
   );
   console.log(
-    '  npx dense-explain serve [--port 0|number] [--root <dir>] [--open <file.md|file.mdx>] [--detach|--stop|--status] [--idle 10m]'
+    '  npx dense-explain serve [--port 0|number] [--root <dir>] [--open <file>] [--detach|--stop|--status] [--idle 10m]'
   );
   console.log('  npx dense-explain validate <input.mdx|input.md> [--strict] [--json]');
   console.log('  npx dense-explain create <output.mdx>');
@@ -60,7 +60,7 @@ function usage() {
     '  Multiple inputs build in parallel (default 2 at a time, cap 4); -o is then a directory.'
   );
   console.log(
-    '  preview wraps a bare fragment in a real ScrollDocument and can screenshot it: --png captures the whole page, --png-selector <css> / --png-section <title> capture one element. Screenshots use an installed Chrome/Edge and need Node 22+; everything else still runs on Node 18+.'
+    '  preview wraps a bare fragment in a real ScrollDocument (and a .mmd/.mermaid file in a single diagram page) and can screenshot it: --png captures the whole page, --png-selector <css> / --png-section <title> capture one element. Screenshots use an installed Chrome/Edge and need Node 22+; everything else still runs on Node 18+.'
   );
   console.log(
     '  Figures are kept as relative links by default (small HTML; ship the assets/ dir beside it). --inline-assets bakes every local image into the HTML as base64 instead; a per-tag inline={true|false} on <Figure> overrides that for one image. --link-assets is kept as an explicit alias for the default.'

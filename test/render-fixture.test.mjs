@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
   findBrowser,
+  mermaidPreviewSource,
   splitFrontmatter,
   wrapFixtureSource
 } from '../packages/dense-explain/bin/preview.mjs';
@@ -74,6 +75,19 @@ test('a ScrollSection inside a code fence does not suppress the wrapper', () => 
 test('a fragment with its own header does not get a second one', () => {
   const { source } = wrapFixtureSource('<ScrollHeader title="Mine" />\n<Insight>x</Insight>');
   assert.equal((source.match(/<ScrollHeader\b/g) || []).length, 1);
+});
+
+test('raw Mermaid source is wrapped as one diagram page without rewriting labels', () => {
+  const chart = 'flowchart TB\n  A["`quote` ${notExpr}"] --> B[结束]\n';
+  const { source, title, fragment } = mermaidPreviewSource(chart, { fallbackTitle: '架构图' });
+  assert.equal(fragment, true);
+  assert.equal(title, '架构图');
+  assert.match(source, /^<ScrollDocument>/);
+  assert.match(source, /<ScrollHeader title="架构图" \/>/);
+  assert.match(source, /<ScrollSection id="preview">/);
+  assert.match(source, /<Mermaid title="架构图" chart=\{"flowchart TB/);
+  assert.match(source, /\\"`quote` \$\{notExpr\}\\"/);
+  assert.match(source, /<\/ScrollDocument>\s*$/);
 });
 
 /** Reads width/height from a PNG IHDR chunk. */
@@ -173,6 +187,29 @@ test(
       );
       assert.ok(sectionSize.height > 40, 'section capture should not be empty');
       assert.ok(sectionSize.width <= fullSize.width);
+      // Range captures keep a default 16px safety pad around the section so
+      // its bottom rule is not flush against the last pixel row.
+      assert.ok(
+        sectionSize.width >= 880 + 32,
+        `expected section capture to include default padding, got ${sectionSize.width}px`
+      );
+
+      // Raw .mmd input is accepted by preview and becomes a one-diagram page.
+      const mmd = path.join(dir, 'diagram.mmd');
+      const mmdHtml = path.join(dir, 'diagram.html');
+      await writeFile(mmd, 'flowchart TB\n  A[开始] --> B[结束]\n', 'utf8');
+      const { stdout: mmdStdout } = await execFileAsync(
+        process.execPath,
+        [cli, 'preview', mmd, '-o', mmdHtml, '--json'],
+        { cwd: repoRoot, timeout: 120000 }
+      );
+      const diagram = JSON.parse(mmdStdout);
+      assert.equal(diagram.ok, true);
+      assert.equal(diagram.title, 'diagram');
+      assert.equal(diagram.fragment, true);
+      const diagramHtml = await readFile(mmdHtml, 'utf8');
+      assert.match(diagramHtml, /continuous-document/);
+      assert.match(diagramHtml, /flowchart TB/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

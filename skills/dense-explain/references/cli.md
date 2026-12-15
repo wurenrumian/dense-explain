@@ -35,6 +35,9 @@ npx dense-explain a.mdx b.mdx c.mdx -o dist [--concurrency 3]
 # 局部预览：片段自动包进真实 ScrollDocument；--png 截整页
 npx dense-explain preview part.mdx --png --json
 
+# Mermaid 单图快速预览：.mmd / .mermaid 自动包成单图页面
+npx dense-explain preview diagram.mmd --png --json
+
 # 只截某个章节或元素（隐含 --png）
 npx dense-explain preview part.mdx --png-section "关键机制"
 npx dense-explain preview part.mdx --png-selector "#preview"
@@ -51,10 +54,10 @@ npx dense-explain serve --stop
 
 ## 局部预览与截图
 
-`preview` 把一段不完整的 MDX 包进真实 `ScrollDocument`：没有 `<ScrollHeader>` 时补一个（标题取 frontmatter `title:` 或文件名），没有 `<ScrollSection>` 时再包一层 `<ScrollSection id="preview">`。因此看到的是真实阅读柱、主题和字体下的最终效果，而不是隔离的组件沙箱。完整文档原样构建；`.md` 走结构化直转。
+`preview` 把一段不完整的 MDX 包进真实 `ScrollDocument`：没有 `<ScrollHeader>` 时补一个（标题取 frontmatter `title:` 或文件名），没有 `<ScrollSection>` 时再包一层 `<ScrollSection id="preview">`。因此看到的是真实阅读柱、主题和字体下的最终效果，而不是隔离的组件沙箱。完整文档原样构建；`.md` 走结构化直转；`.mmd` / `.mermaid` 把 Mermaid 源码直接包成 `<Mermaid>` 单图页面（标题取文件名，原样不改写标签），在 `preview` 与 `--live` 下都可用，适合反复迭代图表。
 
 - `--png` 截整页，高度自动贴合内容（不保留视口 min-height 的空白）；`--png-section "<标题>"` 只截标题匹配的章节；`--png-selector "<css>"` 只截匹配元素。裸片段用 `--png-selector "#preview"`。
-- 截图调用本机已安装的 Chrome/Edge（不捆绑浏览器），并等待 React 挂载与首帧完成，字体则尽量等到就绪（上限 2.5s），避免 agent 常遇到的空白图。`--png-wait`（默认 5000ms）是页面等待上限；`--png-width` / `--png-height` 控制视口；`--png-pad` 给范围截图留白。
+- 截图调用本机已安装的 Chrome/Edge（不捆绑浏览器），并等待 React 挂载与首帧完成，字体则尽量等到就绪（上限 2.5s），避免 agent 常遇到的空白图。`--png-wait`（默认 5000ms）是页面等待上限；`--png-width` / `--png-height` 控制视口；`--png-pad` 给范围截图留白（默认 16px，避免底部边框或阴影贴边被裁，传 `0` 关闭）。
 - 截图需要 Node 22+（全局 WebSocket）；其余命令 Node 18+ 可用。找不到浏览器时设 `CHROME_PATH` 或传 `--browser <path>`。
 - `--json` 成功时返回 `output`、`png`、`bytes`、`pngBytes`、`ms`、`pngMs`、`fragment` 与 `diagnostics`；章节不存在时错误信息会列出可用章节标题。
 - 预览默认输出到输入旁；仓库内 `npm run fixture` 是同一实现的别名，默认写到 `tmp/preview/`。
@@ -123,7 +126,7 @@ npx dense-explain serve --stop
 | `--png-selector <css>` | `preview`：只截匹配的元素；隐含 `--png`。 |
 | `--png-section <title>` | `preview`：只截标题匹配的章节；隐含 `--png`。 |
 | `--png-output <file>` | `preview`：指定截图路径（默认写到 HTML 旁的 `.png`）；隐含 `--png`。 |
-| `--png-pad <px>` | 范围截图四周留白。 |
+| `--png-pad <px>` | 范围截图四周留白（默认 16）。 |
 | `--png-width <px>` / `--png-height <px>` | 截图视口宽 / 高（默认 1440 × 1000）。 |
 | `--png-wait <ms>` | 等待 React、字体与首帧的上限（默认 5000ms）。 |
 | `--browser <path>` | 指定 Chrome/Edge 路径；默认读 `CHROME_PATH` 或常见安装位置。 |

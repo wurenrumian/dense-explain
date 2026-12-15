@@ -72,6 +72,9 @@ npx dense-explain preview part.mdx --live --json
 npx dense-explain preview part.mdx --live --png --png-section "关键机制"
 npx dense-explain serve --stop
 
+# Mermaid 单图快速预览（.mmd / .mermaid 自动包成单图页面）
+npx dense-explain preview diagram.mmd --png --json
+
 # 图表（<Mermaid>）由 Pele 内联渲染，不依赖图表 CDN；图片默认外链，需要时全部内联（单张图也可用 inline prop 覆盖）
 npx dense-explain article.mdx --inline-assets
 ```

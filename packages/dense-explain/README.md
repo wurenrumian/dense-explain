@@ -40,6 +40,9 @@ npx dense-explain preview part.mdx --png-output shots/hero.png
 npx dense-explain preview part.mdx --live --json
 npx dense-explain preview part.mdx --live --png --png-section "Key mechanism"
 npx dense-explain serve --stop
+
+# Preview a standalone Mermaid file (.mmd / .mermaid)
+npx dense-explain preview diagram.mmd --png --json
 ```
 
 Existing outputs are overwritten, and `guide` also overwrites `assets/` beside

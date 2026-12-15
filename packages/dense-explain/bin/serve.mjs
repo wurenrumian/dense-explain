@@ -7,7 +7,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeMdxSource, countBySeverity } from '../template/src/model/validate-content.js';
 import { normalizeSkin, normalizeStyle } from '../template/src/model/skins.js';
-import { captureScreenshot, findBrowser, wrapFixtureSource } from './preview.mjs';
+import {
+  captureScreenshot,
+  findBrowser,
+  isMermaidInput,
+  mermaidPreviewSource,
+  wrapFixtureSource
+} from './preview.mjs';
 import { liveStateFile, liveStateRoot } from './live-state.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,8 +45,9 @@ trusted, and the server refuses non-loopback hosts and cross-site requests.
                                high port; pass a number only to pin it)
   --host <addr>                Bind address (default 127.0.0.1; loopback only)
   --root <dir>                 Optional allowlist for document paths (default:
-                               any local .md/.mdx; one server serves the machine)
-  --open <file.md|file.mdx>    Initial document served at /
+                               any local .md/.mdx/.mmd/.mermaid; one server
+                               serves the machine)
+  --open <file>                Initial document served at / (.md/.mdx/.mmd/.mermaid)
   --skin <id>                  Default palette baked into the shell
   --style <id>                 Default component style baked into the shell
   --default-mode <mode>        dark | light | system
@@ -221,7 +228,8 @@ function readBody(req) {
 
 function assertDocument(file) {
   const ext = path.extname(file).toLowerCase();
-  if (!['.mdx', '.md'].includes(ext)) reject(400, `Not an .mdx or .md file: ${file}`);
+  if (!['.mdx', '.md', '.mmd', '.mermaid'].includes(ext))
+    reject(400, `Not an .mdx, .md, .mmd or .mermaid file: ${file}`);
   try {
     statSync(file);
   } catch {
@@ -530,6 +538,18 @@ async function runServe(argv) {
   async function prepareDocument(input, { fallbackTitle, plain = false } = {}) {
     const ext = assertDocument(input);
     const raw = await readFile(input, 'utf8');
+    if (isMermaidInput(input)) {
+      const wrapped = mermaidPreviewSource(raw, {
+        fallbackTitle: fallbackTitle || path.basename(input, ext)
+      });
+      return {
+        source: wrapped.source,
+        fragment: true,
+        original: input,
+        ext,
+        analysis: analyzeMdxSource(wrapped.source, { filePath: input })
+      };
+    }
     if (ext === '.md') {
       const source = convertMarkdownToScroll(raw, {
         fallbackTitle: fallbackTitle || path.basename(input, ext),

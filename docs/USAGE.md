@@ -189,6 +189,7 @@ npx dense-explain preview part.mdx --png-section "关键机制"   # 只截该章
 npx dense-explain preview part.mdx --png-selector "#preview"  # 只截匹配元素
 npx dense-explain preview part.mdx --png-output shots/hero.png  # 指定图片路径
 npx dense-explain preview part.mdx --skin ember --default-mode light   # 烘焙外观
+npx dense-explain preview diagram.mmd --png --json            # .mmd/.mermaid 自动包成单图页面
 ```
 
 仓库内 `scripts/render-fixture.mjs` 是同一实现的别名，默认把 HTML 和 PNG 写到 `tmp/preview/`：
@@ -199,9 +200,9 @@ node scripts/render-fixture.mjs path/to/fragment.mdx --png
 
 `npm run fixture -- <file>` 是不带 flag 时的等价快捷方式；PowerShell 下带 flag 会被 npm 自己吞掉，请直接用上面的 `node` 形式。旧检出若还没有 `npx dense-explain preview`，可用 `node scripts/render-fixture.mjs` 或 `node packages/dense-explain/bin/cli.mjs preview` 调用本地实现。
 
-不是整页的片段会自动包进 `ScrollDocument + ScrollHeader`（片段里已有 `ScrollSection` 时不再多包一层；否则包成 `<ScrollSection id="preview">`），因此预览看到的是真实阅读柱、主题和字体下的最终效果，而不是隔离的组件沙箱。完整文档原样构建；`.md` 走 Markdown 直转。默认内联本地图片（输出不在输入旁时相对路径会失效），`--link-assets` 可改回外链；`--keep` 保留临时包装文件，`--open` 直接在浏览器打开。带验证错误的片段默认不构建，`--no-validate` 可强制。预览走 npm 包模板，与发布路径一致；改完 `src/` 先 `npm run sync` 再看预览。
+不是整页的片段会自动包进 `ScrollDocument + ScrollHeader`（片段里已有 `ScrollSection` 时不再多包一层；否则包成 `<ScrollSection id="preview">`），因此预览看到的是真实阅读柱、主题和字体下的最终效果，而不是隔离的组件沙箱。完整文档原样构建；`.md` 走 Markdown 直转；`.mmd` / `.mermaid` 把 Mermaid 源码包成 `<Mermaid>` 单图页面（标题取文件名，图表源码原样保留），`preview` 与 `--live` 都支持，方便只迭代一张图。默认内联本地图片（输出不在输入旁时相对路径会失效），`--link-assets` 可改回外链；`--keep` 保留临时包装文件，`--open` 直接在浏览器打开。带验证错误的片段默认不构建，`--no-validate` 可强制。预览走 npm 包模板，与发布路径一致；改完 `src/` 先 `npm run sync` 再看预览。
 
-`--png` 默认截整页，高度自动贴合内容（不会保留 100vh 的空白）；`--png-section "<标题>"` 和 `--png-selector "<css>"` 只截指定范围，适合只关心一个组件或章节的 agent。PNG 默认与 HTML 同名并放在旁边，`--png-output <file>` 可以指定路径（隐含 `--png`）。截图调用本机已安装的 Chrome/Edge，不引入浏览器依赖（找不到时设 `CHROME_PATH` 或传 `--browser <path>`），并等待 React 挂载与首帧完成，字体则尽量等到就绪（等待上限 2.5s），避免直接截屏常见的空白页。`--png-wait`（默认 5000ms）是页面等待上限，`--png-width` / `--png-height` 控制视口，`--png-pad` 给范围截图留白。截图跟随系统深浅色，需要浅色时加 `--default-mode light`。截图需要 Node 22+（全局 WebSocket），其余命令仍是 Node 18+。JSON 结果会多出 `png`、`pngBytes`、`pngMs`；章节不存在时会列出可用章节标题。
+`--png` 默认截整页，高度自动贴合内容（不会保留 100vh 的空白）；`--png-section "<标题>"` 和 `--png-selector "<css>"` 只截指定范围，适合只关心一个组件或章节的 agent。PNG 默认与 HTML 同名并放在旁边，`--png-output <file>` 可以指定路径（隐含 `--png`）。截图调用本机已安装的 Chrome/Edge，不引入浏览器依赖（找不到时设 `CHROME_PATH` 或传 `--browser <path>`），并等待 React 挂载与首帧完成，字体则尽量等到就绪（等待上限 2.5s），避免直接截屏常见的空白页。`--png-wait`（默认 5000ms）是页面等待上限，`--png-width` / `--png-height` 控制视口，`--png-pad` 给范围截图留白（默认 16px，避免底部边框或阴影贴边被裁，传 `0` 关闭）。截图跟随系统深浅色，需要浅色时加 `--default-mode light`。截图需要 Node 22+（全局 WebSocket），其余命令仍是 Node 18+。JSON 结果会多出 `png`、`pngBytes`、`pngMs`；章节不存在时会列出可用章节标题。
 
 真实构建冒烟测试默认跳过以保持 `npm test` 快速；设置 `FIXTURE_BUILD=1`（CI 的 `CI=true` 也会启用）后运行。
 
