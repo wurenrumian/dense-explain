@@ -16,66 +16,35 @@
  *    embed whose target is a file (image, PDF, audio), or null.
  */
 
-const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
-
-/** Masks fenced code blocks and inline code so samples are never rewritten. */
-function maskCode(text) {
-  const blocks = [];
-  const token = index => `\u0000de-mask-${index}\u0000`;
-  const lines = text.split('\n');
-  let fence = null;
-  const out = lines.map(line => {
-    const match = line.match(FENCE_OPEN);
-    if (!fence && match) {
-      fence = { marker: match[1][0], length: match[1].length };
-      blocks.push(line);
-      return token(blocks.length - 1);
-    }
-    if (fence) {
-      if (
-        match &&
-        match[1][0] === fence.marker &&
-        match[1].length >= fence.length &&
-        match[2].trim() === ''
-      ) {
-        fence = null;
-      }
-      blocks.push(line);
-      return token(blocks.length - 1);
-    }
-    return line;
-  });
-
-  // Inline code inside the remaining prose.
-  const joined = out
-    .join('\n')
-    .replace(/(`+)([\s\S]*?)\1/g, (whole, ticks, body) => {
-      // Never swallow a mask token; they contain no backticks so a simple
-      // span match is safe.
-      blocks.push(`${ticks}${body}${ticks}`);
-      return token(blocks.length - 1);
-    });
-
-  return { masked: joined, restore: value => value.replace(/\u0000de-mask-(\d+)\u0000/g, (_, i) => blocks[Number(i)]) };
-}
+import { maskCode } from './code-mask.js';
 
 /**
  * Splits the inside of `[[...]]`.
- * `target#subpath|alias` — the first unescaped `|` separates the alias, and the
- * first `#` inside the target separates the heading/block reference.
+ * `target#subpath|alias` — the first `|` separates the alias, and the first
+ * `#` inside the target separates the heading/block reference. Tables in
+ * Obsidian require the pipe to be escaped (`[[Note\|alias]]`), so a backslash
+ * immediately before the pipe is treated as the separator, not as part of
+ * the target.
  */
 function parseInner(inner) {
   let body = inner;
   let alias = null;
-  const pipe = findUnescaped(body, '|');
+  const pipe = body.indexOf('|');
   if (pipe !== -1) {
+    let before = body.slice(0, pipe);
+    if (before.endsWith('\\')) before = before.slice(0, -1);
     alias = body.slice(pipe + 1).trim();
-    body = body.slice(0, pipe);
+    body = before;
   }
   const hash = findUnescaped(body, '#');
   const target = (hash === -1 ? body : body.slice(0, hash)).trim();
   const subpath = hash === -1 ? null : body.slice(hash + 1).trim();
   return { target, subpath, alias };
+}
+
+/** Public parser for callers that need a wikilink's parts (e.g. definitions). */
+export function parseObsidianLink(inner) {
+  return parseInner(inner);
 }
 
 function findUnescaped(text, char) {
@@ -100,10 +69,26 @@ function findUnescaped(text, char) {
  */
 export function rewriteObsidianSyntax(markdown, { resolveLink, resolveAsset } = {}) {
   const { masked, restore } = maskCode(String(markdown).replace(/\r\n/g, '\n'));
+  // Link reference definitions are Markdown-level targets (`[id]: Note.md` or
+  // `[id]: [[Note]]`); a wikilink there is resolved by the Markdown link pass,
+  // not turned into an inline `[label](url)` link that would corrupt the
+  // definition.
+  const definitions = [];
+  const hidden = masked.replace(
+    /^([ \t]{0,3}\[([^\]\n]+)\]:[ \t]*)(\[\[[^\]\n]+\]\][^\n]*)$/gm,
+    (line, _prefix, label, _rest) => {
+      if (label.trim().startsWith('^')) return line;
+      const index = definitions.length;
+      definitions.push(line);
+      return `\u0000de-def-${index}\u0000`;
+    }
+  );
+  const restoreDefinitions = value =>
+    String(value).replace(/\u0000de-def-(\d+)\u0000/g, (whole, index) => definitions[Number(index)]);
   const links = [];
   const assets = [];
 
-  const rewritten = masked.replace(/(!?)\[\[([^\]\n]+)\]\]/g, (whole, bang, inner) => {
+  const rewritten = hidden.replace(/(!?)\[\[([^\]\n]+)\]\]/g, (whole, bang, inner) => {
     const parsed = parseInner(inner);
     const embed = bang === '!';
     const link = { ...parsed, embed };
@@ -116,12 +101,13 @@ export function rewriteObsidianSyntax(markdown, { resolveLink, resolveAsset } = 
     return replacement;
   });
 
-  return { markdown: restore(rewritten), links, assets };
+  return { markdown: restore(restoreDefinitions(rewritten)), links, assets };
 }
 
 /** Removes `%%comment%%` (inline and block) — Obsidian keeps them out of preview. */
 export function stripObsidianComments(markdown) {
-  return String(markdown).replace(/%%[\s\S]*?%%/g, '');
+  const { masked, restore } = maskCode(String(markdown));
+  return restore(masked.replace(/%%[\s\S]*?%%/g, ''));
 }
 
 import { slugifyHeading } from '../../../../src/model/convert-markdown.js';

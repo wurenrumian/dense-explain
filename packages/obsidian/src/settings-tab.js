@@ -1,5 +1,6 @@
 import { PluginSettingTab, Setting } from 'obsidian';
 import { BROWSER_OPTIONS, MODE_OPTIONS, SKIN_OPTIONS, STYLE_OPTIONS } from './settings.js';
+import { resolveOutputDir } from './output-dir.js';
 
 export class DenseExplainSettingTab extends PluginSettingTab {
   constructor(app, plugin) {
@@ -21,12 +22,15 @@ export class DenseExplainSettingTab extends PluginSettingTab {
         })
       );
 
+    const defaultDir = resolveOutputDir('', this.app);
     new Setting(containerEl)
       .setName('输出目录')
-      .setDesc('生成的 HTML 与 runtime 放在这里。留空则使用系统临时目录下的 dense-explain。')
+      .setDesc(
+        `生成的 HTML 与 runtime 放在这里。留空 = 仓库根目录下的 .dense-explain（${defaultDir}）；也可填相对仓库的路径（如 dense-explain-out）或绝对路径。`
+      )
       .addText(text =>
         text
-          .setPlaceholder('留空 = 系统临时目录')
+          .setPlaceholder(`留空 = ${defaultDir}`)
           .setValue(this.plugin.settings.outputDir)
           .onChange(async value => {
             this.plugin.settings.outputDir = value.trim();

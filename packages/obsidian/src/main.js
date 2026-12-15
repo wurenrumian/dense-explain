@@ -1,5 +1,4 @@
 import path from 'node:path';
-import os from 'node:os';
 import fs from 'node:fs/promises';
 import { MarkdownView, Notice, Plugin, TFile } from 'obsidian';
 import { DEFAULT_SETTINGS } from './settings.js';
@@ -11,6 +10,7 @@ import { runDiagnostics } from './diagnostics.js';
 import { explainCompileError } from './build/error-context.js';
 import { OnboardingModal, FailureModal, CleanupModal } from './ui.js';
 import { reconcileOutput, scanOutput, removeOutputFiles, pruneAssets } from './build/reconcile.js';
+import { resolveOutputDir, migrateLegacyOutput } from './output-dir.js';
 
 /**
  * Obsidian front end for dense-explain.
@@ -27,6 +27,16 @@ export default class DenseExplainPlugin extends Plugin {
 
   async onload() {
     await this.loadSettings();
+    // One-time move of the old temp/cache default output when the user has not
+    // configured an explicit output directory.
+    if (typeof this.app.vault?.adapter?.exists === 'function') {
+      const migrated = await migrateLegacyOutput({ settings: this.settings, app: this.app }).catch(
+        () => null
+      );
+      if (migrated?.moved) {
+        console.log(`dense-explain: 输出目录已从 ${migrated.from} 迁移到 ${migrated.to}`);
+      }
+    }
 
     this.addRibbonIcon('file-code', 'Dense Explain：在浏览器打开当前笔记', () => {
       this.openActiveNote();
@@ -189,9 +199,9 @@ export default class DenseExplainPlugin extends Plugin {
     });
   }
 
-  /** Output directory: the configured one, or <system temp>/dense-explain. */  outputDir() {
-    if (this.settings.outputDir) return this.settings.outputDir;
-    return path.join(os.tmpdir(), 'dense-explain');
+  /** Output directory: resolved from the setting against the vault root. */
+  outputDir() {
+    return resolveOutputDir(this.settings.outputDir, this.app);
   }
 
   /**

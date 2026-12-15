@@ -11,8 +11,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { compileNote, buildPage, runtimeFlavour } from '../render/pipeline.js';
-import { slugifyHeading } from '../../../../src/model/convert-markdown.js';
-import { rewriteObsidianSyntax, stripObsidianComments } from '../render/obsidian-syntax.js';
+import { slugifyHeading, stripInlineMarkdown } from '../../../../src/model/convert-markdown.js';
+import {
+  rewriteObsidianSyntax,
+  stripObsidianComments,
+  parseObsidianLink
+} from '../render/obsidian-syntax.js';
+import { maskCode } from '../render/code-mask.js';
 import { rewriteStandardMarkdownLinks } from '../render/markdown-links.js';
 import { slugForVaultPath, toVaultPath } from './slug.js';
 import { pageFingerprint, readFingerprint } from './page-meta.js';
@@ -164,6 +169,157 @@ export async function buildProject({
   };
 }
 
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function keyForBlock(file, id) {
+  return `${toVaultPath(file).toLowerCase()}\u0000${id}`;
+}
+
+/** Heading text as the converter sees it, with wikilinks reduced to labels. */
+function plainHeadingText(text) {
+  const withWiki = String(text).replace(/!?\[\[([^\]\n]+)\]\]/g, (whole, inner) => {
+    const parsed = parseObsidianLink(inner);
+    return parsed.alias || parsed.target || whole;
+  });
+  return stripInlineMarkdown(withWiki);
+}
+
+/**
+ * Slug of the H2 section containing a block identifier (`^id`). Mirrors the
+ * converter's H2 -> ScrollSection mapping and duplicate-heading suffixes.
+ */
+function sectionSlugForBlock(markdown, blockId) {
+  const lines = String(markdown)
+    .replace(/\r\n/g, '\n')
+    .split('\n');
+  const fenceOpen = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
+  const blockPattern = new RegExp(`(?:^|[ \\t])\\^${escapeRegex(blockId)}(?=[ \\t]|$)`);
+  const counts = new Map();
+  let fence = null;
+  let current = null;
+  const slugFor = text => {
+    const base = slugifyHeading(plainHeadingText(text));
+    const seen = counts.get(base) || 0;
+    counts.set(base, seen + 1);
+    return seen === 0 ? base : `${base}-${seen}`;
+  };
+  for (const line of lines) {
+    const match = line.match(fenceOpen);
+    if (!fence && match && !(match[1][0] === '`' && match[2].includes('`'))) {
+      fence = { marker: match[1][0], length: match[1].length };
+      continue;
+    }
+    if (fence) {
+      if (
+        match &&
+        match[1][0] === fence.marker &&
+        match[1].length >= fence.length &&
+        match[2].trim() === ''
+      ) {
+        fence = null;
+      }
+      continue;
+    }
+    const heading = line.match(/^(#{1,2})\s+(.*?)\s*#*\s*$/);
+    if (heading) {
+      current = {
+        level: heading[1].length,
+        slug: heading[1].length === 2 ? slugFor(heading[2]) : ''
+      };
+      if (blockPattern.test(line)) return current.slug;
+      continue;
+    }
+    if (blockPattern.test(line)) return current && current.level === 2 ? current.slug : '';
+  }
+  return '';
+}
+
+function parseDestination(raw) {
+  const value = String(raw);
+  const hash = value.indexOf('#');
+  const rawPath = hash === -1 ? value : value.slice(0, hash);
+  const rawFragment = hash === -1 ? '' : value.slice(hash);
+  let pathPart = rawPath;
+  let fragment = rawFragment;
+  try {
+    pathPart = decodeURI(rawPath);
+  } catch {
+    // Keep the raw path when it is not valid percent-encoding.
+  }
+  try {
+    fragment = decodeURI(rawFragment);
+  } catch {
+    // Keep the raw fragment.
+  }
+  return {
+    pathPart,
+    rawFragment,
+    subpath: fragment.startsWith('#') ? fragment.slice(1) : fragment
+  };
+}
+
+/**
+ * Pre-reads the target notes of block references so `[[B#^id]]` can point at
+ * the containing H2 section even though link rewriting itself is synchronous.
+ */
+async function collectBlockAnchors(app, markdown, sourcePath, sourceMarkdown) {
+  const { masked } = maskCode(markdown);
+  const wanted = new Map();
+  const consider = (targetRaw, subpath) => {
+    if (!subpath) return;
+    const parts = String(subpath)
+      .split('#')
+      .map(part => part.trim())
+      .filter(Boolean);
+    if (!parts.length) return;
+    const last = parts[parts.length - 1];
+    if (!last.startsWith('^')) return;
+    // With an explicit heading (`#Heading#^id`) the heading already names the
+    // anchor; only a bare block reference needs the note content.
+    if (parts.length > 1) return;
+    const id = last.slice(1);
+    if (!id) return;
+    const target = resolveFile(app, targetRaw, sourcePath);
+    if (!target || !isNote(target)) return;
+    wanted.set(keyForBlock(target, id), { file: target, id });
+  };
+
+  for (const match of masked.matchAll(/!?\[\[([^\]\n]+)\]\]/g)) {
+    const parsed = parseObsidianLink(match[1]);
+    consider(parsed.target, parsed.subpath);
+  }
+  for (const match of masked.matchAll(
+    /\]\((?:<([^<>\n]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
+  )) {
+    const destination = parseDestination(match[1] ?? match[2]);
+    consider(destination.pathPart, destination.subpath);
+  }
+  for (const match of masked.matchAll(
+    /^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|(\S+))/gm
+  )) {
+    const destination = parseDestination(match[1] ?? match[2]);
+    consider(destination.pathPart, destination.subpath);
+  }
+
+  const anchors = new Map();
+  const cache = new Map();
+  for (const [key, { file, id }] of wanted) {
+    let content = cache.get(file.path);
+    if (content === undefined) {
+      if (toVaultPath(file.path).toLowerCase() === toVaultPath(sourcePath).toLowerCase()) {
+        content = sourceMarkdown;
+      } else {
+        content = await app.vault.read(file).catch(() => '');
+      }
+      cache.set(file.path, content);
+    }
+    anchors.set(key, sectionSlugForBlock(content, id));
+  }
+  return anchors;
+}
+
 /**
  * Two passes, in order: Obsidian wikilinks (attachment copies are async, so the
  * rewriter emits tokens that are filled in afterwards), then plain Markdown
@@ -174,6 +330,7 @@ async function prepareMarkdown(markdown, ctx) {
   const pending = [];
   let seq = 0;
 
+  const sourceKey = toVaultPath(ctx.sourcePath).toLowerCase();
   const pageHref = file => `${encodeURI(slugForVaultPath(file.path))}.html`;
   /** True when the target page is on disk (already generated in an earlier run). */
   const hasPage = file => ctx.existingPages.has(slugForVaultPath(file.path));
@@ -182,36 +339,60 @@ async function prepareMarkdown(markdown, ctx) {
     if (!ctx.seen.has(file.path)) ctx.queue.push({ file, level: ctx.level + 1 });
     return true;
   };
-  /** Page link when it will exist after this run, Obsidian URI otherwise. */
-  const linkFor = file => {
-    const willExist = follow(file) || hasPage(file);
-    return willExist ? pageHref(file) : obsidianUri(ctx.app, file);
+  const blockAnchors = await collectBlockAnchors(ctx.app, cleaned, ctx.sourcePath, markdown);
+
+  const pageAnchorFor = (file, subpath) => {
+    if (!subpath) return '';
+    const parts = String(subpath)
+      .split('#')
+      .map(part => part.trim())
+      .filter(Boolean);
+    if (!parts.length) return '';
+    const last = parts[parts.length - 1];
+    if (last.startsWith('^')) {
+      if (parts.length > 1) {
+        const heading = parts[parts.length - 2];
+        return `#${slugifyHeading(plainHeadingText(heading))}`;
+      }
+      const slug = blockAnchors.get(keyForBlock(file, last.slice(1))) || '';
+      return slug ? `#${slug}` : '';
+    }
+    return `#${slugifyHeading(plainHeadingText(last))}`;
   };
+
+  const obsidianLinkHref = (file, subpath) =>
+    `${obsidianUri(ctx.app, file)}${subpath ? encodeURI(`#${subpath}`) : ''}`;
+
+  const linkHrefForFile = (file, subpath) => {
+    const anchor = pageAnchorFor(file, subpath);
+    if (toVaultPath(file.path).toLowerCase() === sourceKey) return anchor || pageHref(file);
+    const willExist = follow(file) || hasPage(file);
+    return willExist ? `${pageHref(file)}${anchor}` : obsidianLinkHref(file, subpath);
+  };
+
   const token = (file, label, embed) => {
     const value = `\u0000de-asset-${seq++}\u0000`;
     pending.push({ token: value, file, label, embed });
     return value;
   };
-  const anchorFor = subpath =>
-    subpath && !subpath.startsWith('^') ? `#${slugifyHeading(subpath)}` : '';
 
   const resolveLink = link => {
     const target = resolveFile(ctx.app, link.target, ctx.sourcePath);
     const label = link.alias || (target ? target.basename : link.target);
     if (!target) {
       const query = new URLSearchParams({ vault: ctx.app.vault.getName(), file: link.target });
-      return `[${label}](obsidian://open?${query.toString()})`;
+      const fragment = link.subpath ? encodeURI(`#${link.subpath}`) : '';
+      return `[${label}](obsidian://open?${query.toString()}${fragment})`;
     }
     if (!isNote(target)) return token(target, label, false);
-    const anchor = anchorFor(link.subpath);
-    const href = linkFor(target);
+    const href = linkHrefForFile(target, link.subpath);
     if (href.startsWith('obsidian:')) {
       // No page and beyond the depth limit: the link opens Obsidian, which can
       // always show the note. Pointing at a page that does not exist would be
       // a dead link.
-      return `[${label}](${href}${anchor})`;
+      return `[${label}](${href})`;
     }
-    return `${link.embed ? '（嵌入）' : ''}[${label}](${href}${anchor})`;
+    return `${link.embed ? '（嵌入）' : ''}[${label}](${href})`;
   };
 
   const resolveAsset = link => {
@@ -220,25 +401,43 @@ async function prepareMarkdown(markdown, ctx) {
     return token(target, link.alias, true);
   };
 
+  const resolveMarkdownDestination = async raw => {
+    const wiki = raw.match(/^\[\[([^\]\n]+)\]\]$/);
+    if (wiki) {
+      const parsed = parseObsidianLink(wiki[1]);
+      const target = resolveFile(ctx.app, parsed.target, ctx.sourcePath);
+      if (!target) {
+        const query = new URLSearchParams({ vault: ctx.app.vault.getName(), file: parsed.target });
+        const fragment = parsed.subpath ? encodeURI(`#${parsed.subpath}`) : '';
+        return `obsidian://open?${query.toString()}${fragment}`;
+      }
+      if (isNote(target)) return linkHrefForFile(target, parsed.subpath);
+      const url = await ctx.assetUrl(target);
+      return url ? `${url}${parsed.subpath ? encodeURI(`#${parsed.subpath}`) : ''}` : null;
+    }
+    const destination = parseDestination(raw);
+    if (!destination.pathPart) return null;
+    const target = resolveFile(ctx.app, destination.pathPart, ctx.sourcePath);
+    if (!target) return null;
+    if (isNote(target)) return linkHrefForFile(target, destination.subpath);
+    if (!ATTACHMENT.test(target.name)) return null;
+    const url = await ctx.assetUrl(target);
+    return url ? `${url}${destination.rawFragment}` : null;
+  };
+
   const { markdown: rewritten } = rewriteObsidianSyntax(cleaned, { resolveLink, resolveAsset });
 
-  // Plain Markdown links into the vault: notes map to pages, attachments are
-  // copied. Everything else is left for the converter to keep as-is.
+  // Plain Markdown links into the vault (inline, images and reference
+  // definitions): notes map to pages, attachments are copied. Everything else
+  // is left for the converter to keep as-is.
   let out = await rewriteStandardMarkdownLinks(rewritten, {
-    resolve: async src => {
-      const target = resolveFile(ctx.app, src, ctx.sourcePath);
-      if (!target) return null;
-      if (isNote(target)) {
-        return linkFor(target);
-      }
-      if (!ATTACHMENT.test(target.name)) return null;
-      return ctx.assetUrl(target);
-    }
+    resolve: resolveMarkdownDestination
   });
 
   for (const item of pending) {
     const url = await ctx.assetUrl(item.file);
-    const alt = item.label && !/^\d+$/.test(item.label) ? item.label : item.file.name;
+    const alt =
+      item.label && !/^\d+(?:x\d+)?$/i.test(item.label) ? item.label : item.file.name;
     const markup = url
       ? item.embed && IMAGE_EXTENSIONS.has(item.file.extension)
         ? `![${alt}](${url})`
@@ -247,7 +446,19 @@ async function prepareMarkdown(markdown, ctx) {
     out = out.replace(item.token, () => markup);
   }
 
-  return out;
+  return stripBlockIds(out);
+}
+
+/**
+ * Obsidian hides block identifiers (`^id`) in reading view; keep them out of
+ * the rendered page while leaving code samples untouched.
+ */
+function stripBlockIds(markdown) {
+  const { masked, restore } = maskCode(markdown);
+  const stripped = masked
+    .replace(/[ \t]+\^[A-Za-z][A-Za-z0-9-]*[ \t]*$/gm, '')
+    .replace(/^\^[A-Za-z][A-Za-z0-9-]*[ \t]*\n?/gm, '');
+  return restore(stripped);
 }
 
 async function copyRuntime({ runtimeRoot, outDir, flavour, version = '0' }) {

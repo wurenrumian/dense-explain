@@ -1,0 +1,90 @@
+import { register } from 'node:module';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// Lets this test render the real component tree (JSX + CSS imports) so
+// callouts and math are checked at the DOM level, not just as compiled JS.
+register('../../../test/support/jsx-css-hook.mjs', import.meta.url);
+
+import { compileNote } from '../src/render/pipeline.js';
+import { stripObsidianComments } from '../src/render/obsidian-syntax.js';
+
+const React = await import('react');
+const { renderToStaticMarkup } = await import('react-dom/server');
+const jsxRuntime = await import('react/jsx-runtime');
+const Components = await import('../../../src/components/index.js');
+
+const Body = Object.getPrototypeOf(async function () {}).constructor;
+
+async function renderMarkdown(markdown) {
+  const compiled = await compileNote(markdown);
+  const module = await new Body(compiled.code)(jsxRuntime);
+  return renderToStaticMarkup(React.createElement(module.default, { components: Components }));
+}
+
+test('callouts render as Callout and quote callouts render as Quote', async () => {
+  const html = await renderMarkdown(
+    [
+      '> [!warning] 注意',
+      '> 内容 **重点**',
+      '> - 条目一',
+      '> - 条目二',
+      '',
+      '> [!quote] 作者',
+      '> 引用文字'
+    ].join('\n')
+  );
+  assert.match(html, /semantic-callout callout-warn/);
+  assert.match(html, /callout-title">注意</);
+  assert.match(html, /<strong>重点<\/strong>/);
+  assert.match(html, /<li>条目一<\/li>/);
+  assert.match(html, /semantic-quote/);
+  assert.match(html, /quote-attribution/);
+  assert.match(html, /<cite>作者<\/cite>/);
+  assert.doesNotMatch(html, /\[!warning\]/);
+  assert.doesNotMatch(html, /\[!quote\]/);
+});
+
+test('math in headings, tables, blockquotes and callouts renders', async () => {
+  const html = await renderMarkdown(
+    [
+      '# 总览 $x^2$',
+      '',
+      '## 公式 $x^2$ 标题',
+      '',
+      '| 公式 | 说明 |',
+      '| --- | --- |',
+      '| $\\frac{a}{b}$ | 分式 |',
+      '',
+      '> 引用',
+      '> $$y^2$$',
+      '',
+      '> [!note] 推导',
+      '> $$z^2$$'
+    ].join('\n')
+  );
+  assert.match(html, /<h1>总览 x\^2<\/h1>/);
+  assert.match(html, /<h2>公式 x\^2 标题<\/h2>/);
+  assert.doesNotMatch(html, /de-math-/);
+  assert.match(html, /<table>[\s\S]*class="semantic-math"[\s\S]*<\/table>/);
+  assert.match(
+    html,
+    /<blockquote class="semantic-quote">[\s\S]*semantic-math-block[\s\S]*<\/blockquote>/
+  );
+  assert.match(html, /semantic-callout callout-info[\s\S]*semantic-math-block/);
+});
+
+test('stripObsidianComments removes prose comments but leaves code untouched', () => {
+  const markdown = [
+    '正文 %%隐藏%% 保留。',
+    '',
+    '```',
+    '%% 代码保留 %%',
+    '```',
+    '',
+    '行内 `%% 也保留 %%` 结束。'
+  ].join('\n');
+  const output = stripObsidianComments(markdown);
+  assert.doesNotMatch(output, /隐藏/);
+  assert.equal((output.match(/%% (代码|也)保留 %%/g) || []).length, 2);
+});

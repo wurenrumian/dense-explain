@@ -398,3 +398,179 @@ test('attachments from mounts without a local path are read through the vault AP
   assert.match(await code('mounted--A.html'), /src: "_assets\/[0-9a-f]{16}\.png"/);
   assert.equal((await fs.readdir(path.join(outDir, '_assets'))).length, 1);
 });
+
+test('escaped-pipe wikilinks and embeds inside tables resolve', async () => {
+  const { code } = await build({
+    'A.md': [
+      '# A',
+      '',
+      '| 名称 | 说明 |',
+      '| --- | --- |',
+      '| [[B\\|别名]] | 链接 |',
+      '| ![[pic.png\\|200]] | 图片 |'
+    ].join('\n'),
+    'B.md': '# B\n\n内容。\n',
+    'pic.png': Buffer.from('89504e470d0a1a0a', 'hex')
+  });
+  const compiled = await code('A.html');
+  assert.match(compiled, /href: "B\.html"/);
+  assert.match(compiled, /children: "别名"/);
+  assert.doesNotMatch(compiled, /\\\|别名/);
+  assert.match(compiled, /src: "_assets\/[0-9a-f]{16}\.png"/);
+});
+
+test('block references map to their containing section; same-note links stay local', async () => {
+  const { code, read } = await build({
+    'A.md': [
+      '# A',
+      '',
+      '- [[#目标节]]',
+      '- [[#^a1]]',
+      '- [[B#^blk1]]',
+      '- [[B#目标节#^blk1]]',
+      '',
+      '## 目标节',
+      '',
+      '本段 ^a1'
+    ].join('\n'),
+    'B.md': '# B\n\n## 目标节\n\n正文 ^blk1\n'
+  });
+  const compiled = await code('A.html');
+  assert.equal((compiled.match(/href: "#目标节"/g) || []).length, 2);
+  assert.equal((compiled.match(/href: "B\.html#目标节"/g) || []).length, 2);
+  assert.doesNotMatch(compiled, /B\.html#目标节blk1/);
+  assert.doesNotMatch(compiled, /obsidian:\/\/open/);
+  // Block identifiers are Obsidian-only syntax and stay out of the page.
+  assert.doesNotMatch(compiled, /\^a1/);
+  assert.doesNotMatch(await read('B.html'), /\^blk1/);
+});
+
+test('footnote definitions keep working and their wikilinks are rewritten', async () => {
+  const { code } = await build({
+    'A.md': '# A\n\n正文有脚注[^1]。\n\n[^1]: 详见 [[B]]。\n',
+    'B.md': '# B\n\n内容。\n'
+  });
+  const compiled = await code('A.html');
+  assert.match(compiled, /href: "B\.html"/);
+  assert.match(compiled, /data-footnote-ref/);
+});
+
+test('reference definitions resolve notes and attachments, and follow depth', async () => {
+  const shallow = await build(
+    {
+      'A.md': '# A\n\n看 [引用][n]。\n\n[n]: B.md\n',
+      'B.md': '# B\n'
+    },
+    { settings: { depth: 0 } }
+  );
+  const shallowCode = await shallow.code('A.html');
+  assert.match(shallowCode, /obsidian:\/\/open\?vault=test-vault&file=B\.md/);
+  assert.doesNotMatch(shallowCode, /href: "B\.html"/);
+
+  const deep = await build({
+    'A.md': '# A\n\n看 [引用][n]。\n\n[n]: [[B#目标节]]\n',
+    'B.md': '# B\n\n## 目标节\n\n内容。\n'
+  });
+  const deepCode = await deep.code('A.html');
+  assert.match(deepCode, /href: "B\.html#目标节"/);
+  assert.equal(deep.result.pages.length, 2);
+
+  const image = await build({
+    'A.md': '# A\n\n![图][pic]\n\n[pic]: pic.png\n',
+    'pic.png': Buffer.from('89504e470d0a1a0a', 'hex')
+  });
+  assert.match(await image.code('A.html'), /src: "_assets\/[0-9a-f]{16}\.png"/);
+});
+
+test('markdown links with anchors, spaces and angle destinations resolve through the vault', async () => {
+  const { code, result } = await build({
+    'A.md':
+      '# A\n\n[去B](B.md#目标节) [去C](<B C.md>) [去C2](B%20C.md) [去B2][b]\n\n[b]: B.md#目标节\n',
+    'B.md': '# B\n\n## 目标节\n\n内容。\n',
+    'B C.md': '# BC\n'
+  });
+  const compiled = await code('A.html');
+  assert.match(compiled, /href: "B\.html#目标节"/);
+  assert.equal((compiled.match(/href: "B C\.html"/g) || []).length, 2);
+  assert.equal(result.pages.length, 3);
+});
+
+test('comments inside code stay intact while prose comments disappear', async () => {
+  const { read } = await build({
+    'A.md': [
+      '# A',
+      '',
+      '正文 %%隐藏%% 保留。',
+      '',
+      '```',
+      '%% 代码保留 %%',
+      'const a = 1;',
+      '```',
+      '',
+      '行内 `%% 也保留 %%` 示例。',
+      '',
+      '```md',
+      '[[B]]',
+      '```'
+    ].join('\n'),
+    'B.md': '# B\n'
+  });
+  const html = await read('A.html');
+  const match = html.match(/<script type="application\/json" id="de-doc-code">([\s\S]*?)<\/script>/);
+  const compiled = JSON.parse(match[1]);
+  assert.doesNotMatch(compiled, /隐藏/);
+  assert.match(compiled, /代码保留/);
+  assert.match(compiled, /也保留/);
+  // Wikilinks inside code samples are untouched by the comment mask too.
+  assert.match(compiled, /\[\[B\]\]/);
+});
+
+test('Obsidian callouts become Callout and quote callouts become Quote', async () => {
+  const { code } = await build({
+    'A.md': [
+      '# A',
+      '',
+      '> [!warning] 注意',
+      '> 内容 **重点**',
+      '',
+      '> [!quote] 作者',
+      '> 引用文字',
+      '',
+      '> [!tip]- 折叠标题',
+      '> 提示正文'
+    ].join('\n')
+  });
+  const compiled = await code('A.html');
+  assert.match(compiled, /type: "warn"/);
+  assert.match(compiled, /title: "注意"/);
+  assert.match(compiled, /type: "success"/);
+  assert.match(compiled, /title: "折叠标题"/);
+  assert.match(compiled, /author: "作者"/);
+  assert.doesNotMatch(compiled, /\[!warning\]/);
+  assert.doesNotMatch(compiled, /\[!quote\]/);
+  assert.doesNotMatch(compiled, /\[!tip\]/);
+});
+
+test('math in headings, tables and blockquotes compiles without leaked tokens', async () => {
+  const { code, read } = await build({
+    'A.md': [
+      '# 总览 $x^2$',
+      '',
+      '## 公式 $x^2$ 标题',
+      '',
+      '| 公式 | 说明 |',
+      '| --- | --- |',
+      '| $x^2$ | 平方 |',
+      '',
+      '> 引用',
+      '> $$y^2$$'
+    ].join('\n')
+  });
+  const compiled = await code('A.html');
+  assert.match(compiled, /title: "总览 x\^2"/);
+  assert.match(compiled, /title: "公式 x\^2 标题"/);
+  assert.doesNotMatch(compiled, /de-math-/);
+  assert.match(compiled, /formula: "x\^2"/);
+  assert.match(compiled, /formula: "y\^2"/);
+  assert.match(await read('A.html'), /runtime\/math\/runtime\.js/);
+});

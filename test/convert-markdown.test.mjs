@@ -206,6 +206,15 @@ test('standalone images become Figure and sibling .md links are rewritten to .ht
   assert.deepEqual(errorsOf(output), []);
 });
 
+test('angle-bracket link destinations with spaces are not stripped as HTML tags', () => {
+  const output = convertMarkdownToScroll(
+    ['# 文档', '', '见 [另一篇](<B C.md>)，以及定义参考 [ref][r]。', '', '[r]: <B C.md>'].join('\n')
+  );
+  assert.match(output, /\[另一篇\]\(B%20C\.html\)/);
+  assert.match(output, /\[r\]: B%20C\.html/);
+  assert.deepEqual(errorsOf(output), []);
+});
+
 test('short sibling H3 sections are grouped side by side', () => {
   const output = convertMarkdownToScroll(
     ['## 章', '', '### 甲', '', '甲的短内容。', '', '### 乙', '', '乙的短内容。', ''].join('\n')

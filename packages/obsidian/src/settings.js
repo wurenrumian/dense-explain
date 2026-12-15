@@ -6,7 +6,7 @@
  * defaults. Nothing is stored inside the vault except the notes themselves.
  */
 export const DEFAULT_SETTINGS = {
-  /** Absolute path; empty means "<system temp>/dense-explain". */
+  /** Absolute, vault-relative or `~/...`; empty means `<vault>/.dense-explain`. */
   outputDir: '',
   /** 'chrome' probes known install paths, 'default' uses the OS handler. */
   browser: 'chrome',

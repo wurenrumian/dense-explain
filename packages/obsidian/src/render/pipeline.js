@@ -14,6 +14,7 @@ import { analyzeMdxSource } from '../../../../src/model/validate-content.js';
 import { rewriteObsidianSyntax, stripObsidianComments } from './obsidian-syntax.js';
 import { renderPage } from './page-template.js';
 import { extractMath, applyMath } from './math.js';
+import { extractCallouts } from './callouts.js';
 
 /**
  * @param {string} markdown Note body
@@ -29,11 +30,17 @@ export async function compileNote(markdown, options = {}) {
     resolveLink: options.resolveLink,
     resolveAsset: options.resolveAsset
   });
+  // Callouts are lifted out as Markdown + token tags, so their content still
+  // goes through the normal converter (and math extraction) before the JSX
+  // tags are put back.
+  const callouts = extractCallouts(rewritten);
   // Math is lifted out before conversion so the converter cannot escape the
   // braces in `\frac{a}{b}`, and spliced back in as components afterwards.
-  const math = options.math === false ? { markdown: rewritten, items: [] } : extractMath(rewritten);
+  const math =
+    options.math === false ? { markdown: callouts.markdown, items: [] } : extractMath(callouts.markdown);
   let mdx = convertMarkdownToScroll(math.markdown, { plain: Boolean(options.plain) });
   if (math.items.length) mdx = applyMath(mdx, math.items);
+  mdx = callouts.restore(mdx);
   const analysis = analyzeMdxSource(mdx);
   let code;
   try {

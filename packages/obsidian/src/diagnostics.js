@@ -15,7 +15,7 @@ import { chromeCandidates, findChrome } from './open/browser.js';
 import { compileNote } from './render/pipeline.js';
 import { explainCompileError } from './build/error-context.js';
 
-const RUNTIME_FILES = ['lite', 'mermaid'].flatMap(flavour => [
+const RUNTIME_FILES = ['lite', 'mermaid', 'math', 'full'].flatMap(flavour => [
   path.join(flavour, 'runtime.js'),
   path.join(flavour, 'runtime.css')
 ]);
@@ -54,7 +54,7 @@ export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, ou
     missing.length ? 'fail' : 'ok',
     missing.length
       ? `缺少 ${missing.join('、')}`
-      : `lite / mermaid 两份都在 ${runtimeRoot}（插件目录 ${pluginDir}）`,
+      : `lite / mermaid / math / full 四份都在 ${runtimeRoot}（插件目录 ${pluginDir}）`,
     '插件目录缺少 runtime/，重新安装插件（或运行 npm run build:plugin 后复制 dist）。'
   );
 
@@ -74,7 +74,7 @@ export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, ou
     '输出目录可写',
     writable ? 'ok' : 'fail',
     writable ? outputDir : writeError,
-    '在设置里换一个目录，比如系统临时目录或某个可写的笔记文件夹。'
+    '在设置里换一个目录：可填相对仓库的路径（如 dense-explain-out）或一个绝对路径。'
   );
 
   const chrome = findChrome(settings);
@@ -125,7 +125,7 @@ export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, ou
       }
 
       const hasMath = /\$\$[\s\S]+?\$\$|(?<!\$)\$[^$\n]+\$(?!\$)/.test(text);
-      const hasCallout = /^>\s*\[![^\]]+\]/m.test(text);
+      const hasMdxCitations = /<(?:Cite|References)\b[^>]*\/?>/.test(text);
       if (hasMath && settings.math === false) {
         add(
           'math',
@@ -135,13 +135,13 @@ export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, ou
           '打开设置里的「渲染公式」。'
         );
       }
-      if (hasCallout) {
+      if (hasMdxCitations) {
         add(
-          'callout',
-          'Callout 语法',
+          'citations',
+          '文献引用组件',
           'warn',
-          '这篇笔记里有 > [!note] 之类的 callout，目前会清掉标记、保留正文',
-          'callout 组件化还没做，属于已知限制。'
+          '检测到 <Cite> / <References>：插件只做 Markdown 直转，原始 MDX 组件会被当作 HTML 剥除',
+          '改用 GFM 脚注 [^1]，或把这篇笔记作为 .mdx 交给 CLI 编译。'
         );
       }
     } catch {

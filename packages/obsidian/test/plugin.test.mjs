@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import DenseExplainPlugin from '../src/main.js';
+import { runDiagnostics } from '../src/diagnostics.js';
 import { MarkdownView, TFile } from 'obsidian';
 
 /**
@@ -82,6 +86,9 @@ test('pluginDir resolves through the manifest and the adapter', async () => {
 
   assert.equal(plugin.pluginDir().replace(/\\/g, '/'), 'C:/vault/.obsidian/plugins/dense-explain');
   assert.match(plugin.runtimeRoot().replace(/\\/g, '/'), /\.obsidian\/plugins\/dense-explain\/runtime$/);
+  assert.equal(plugin.outputDir().replace(/\\/g, '/'), 'C:/vault/.dense-explain');
+  plugin.settings.outputDir = 'out/pages';
+  assert.equal(plugin.outputDir().replace(/\\/g, '/'), 'C:/vault/out/pages');
 });
 
 test('open notes get a header button next to the view toggle', async () => {
@@ -113,4 +120,27 @@ test('open notes get a header button next to the view toggle', async () => {
 
   for (const cleanup of plugin.cleanups) cleanup();
   assert.equal(view.actions.length, 0);
+});
+
+test('diagnostics accept callouts but warn about MDX citation components in markdown', async () => {
+  const file = new TFile('Note.md');
+  const outputDir = await fs.mkdtemp(path.join(os.tmpdir(), 'de-diag-'));
+  const app = {
+    workspace: { getActiveFile: () => file },
+    vault: {
+      getName: () => 'test',
+      read: async () => '> [!note] 标题\n> 内容\n\n论点<Cite id="a" />\n'
+    }
+  };
+  const checks = await runDiagnostics({
+    app,
+    settings: { browser: 'default', math: true },
+    pluginDir: path.resolve(import.meta.dirname, '..'),
+    runtimeRoot: path.resolve(import.meta.dirname, '../../runtime/dist'),
+    outputDir
+  });
+  assert.ok(!checks.some(check => check.id === 'callout'), 'callouts are supported now');
+  const citation = checks.find(check => check.id === 'citations');
+  assert.equal(citation?.status, 'warn');
+  assert.match(citation.detail, /<Cite>/);
 });

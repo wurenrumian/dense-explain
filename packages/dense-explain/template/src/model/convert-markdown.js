@@ -41,7 +41,7 @@ function templateLiteral(value) {
 }
 
 /** Plain-text rendering of inline Markdown, for titles and length checks. */
-function stripInlineMarkdown(text) {
+export function stripInlineMarkdown(text) {
   let output = String(text);
   output = output.replace(/(`+)([\s\S]*?)\1/g, '$2');
   output = output.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
@@ -72,6 +72,10 @@ function plainTextOrNull(text) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!withoutBold) return null;
+  // Opaque extraction tokens (e.g. math in the Obsidian plugin) must stay in
+  // Markdown prose so their component can be spliced in; string props such as
+  // DataTable rows would escape the NUL byte in JSON and lose it.
+  if (withoutBold.includes('\u0000')) return null;
   if (/[`<>{[\]\\*]/.test(withoutBold)) return null;
   if (withoutBold.includes('://') || /(^|\s)www\./.test(withoutBold)) return null;
   if (withoutBold.includes('~~')) return null;
@@ -169,6 +173,21 @@ function rewriteMarkdownTarget(rawTarget) {
 }
 
 /**
+ * Angle destinations exist to carry spaces/parentheses. MDX/our validator
+ * cannot keep `<...>` around them, and raw spaces break a bare destination, so
+ * percent-encode the characters that forced the brackets and drop them.
+ */
+function safeAngleDestination(rawTarget) {
+  const rewritten = rewriteMarkdownTarget(rawTarget);
+  const inner =
+    rewritten.startsWith('<') && rewritten.endsWith('>') ? rewritten.slice(1, -1) : rewritten;
+  return inner.replace(
+    /[\s<>()]/g,
+    char => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
+  );
+}
+
+/**
  * Sanitizes outside-fence Markdown for MDX: inline code and autolinks are
  * masked, HTML comments and tags are stripped (inner text stays), bare
  * braces are escaped, and links to sibling .md files point at the .html
@@ -195,6 +214,17 @@ function sanitizeText(text) {
   output = output.replace(
     /<([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)>/g,
     (match, email) => mask(`[${email}](mailto:${email})`)
+  );
+  // Angle-bracket destinations may contain spaces (`](<B C.md>)`, `[id]: <B C.md>`);
+  // they look like raw HTML tags to the stripper below, so hide them and fold
+  // in the .md -> .html rewrite at the same time.
+  output = output.replace(
+    /\]\((<[^<>\n]+>)\)/g,
+    (whole, target) => `](${mask(safeAngleDestination(target))})`
+  );
+  output = output.replace(
+    /^([ \t]{0,3}\[[^\]\n]+\]:[ \t]*)(<[^<>\n]+>)/gm,
+    (whole, prefix, target) => `${prefix}${mask(safeAngleDestination(target))}`
   );
   output = output.replace(/<!--[\s\S]*?-->/g, '');
   output = output.replace(/<\?[\s\S]*?\?>/g, '');

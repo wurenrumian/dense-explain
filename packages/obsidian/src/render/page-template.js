@@ -25,10 +25,11 @@ const STYLES = ['manuscript', 'classic', 'shadcn', 'elastic'];
 const APPEARANCE_KEY = 'dense_explain_obsidian_appearance';
 
 /**
- * Bumped when the page shell changes in a way that must invalidate pages that
- * are otherwise unchanged. The fingerprint in `build/page-meta.js` includes it.
+ * Bumped when the page shell or the page compilation pipeline changes in a way
+ * that must invalidate pages that are otherwise unchanged. The fingerprint in
+ * `build/page-meta.js` includes it.
  */
-export const PAGE_TEMPLATE_VERSION = 3;
+export const PAGE_TEMPLATE_VERSION = 4;
 
 /**
  * Obsidian pages keep a single reading column. Tables that the Markdown
