@@ -599,12 +599,16 @@ class CdpConnection {
 }
 
 /** Polls the profile's DevToolsActivePort file until Chrome is listening. */
-async function waitForDevTools(profile, child, timeoutMs = 10000) {
+async function waitForDevTools(profile, child, getDetails = () => '', timeoutMs = 30000) {
   const portFile = path.join(profile, 'DevToolsActivePort');
   const deadline = Date.now() + timeoutMs;
+  const suffix = () => {
+    const details = getDetails();
+    return details ? `: ${details}` : '';
+  };
   while (Date.now() < deadline) {
     if (child.exitCode !== null)
-      throw new Error('Chrome exited before exposing its debugging port');
+      throw new Error(`Chrome exited before exposing its debugging port${suffix()}`);
     try {
       const lines = (await readFile(portFile, 'utf8')).trim().split('\n');
       if (lines[0] && lines[1]) return { port: Number(lines[0]), wsPath: lines[1] };
@@ -613,7 +617,7 @@ async function waitForDevTools(profile, child, timeoutMs = 10000) {
     }
     await delay(50);
   }
-  throw new Error('Chrome did not expose its debugging port');
+  throw new Error(`Chrome did not expose its debugging port within ${timeoutMs}ms${suffix()}`);
 }
 
 async function evaluate(cdp, sessionId, expression, awaitPromise = false) {
@@ -750,6 +754,7 @@ export async function captureScreenshot({
     );
   }
   const profile = await mkdtemp(path.join(os.tmpdir(), 'dense-explain-preview-'));
+  let chromeErrors = '';
   const child = spawn(
     browser,
     [
@@ -762,12 +767,19 @@ export async function captureScreenshot({
       `--user-data-dir=${profile}`,
       'about:blank'
     ],
-    { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true }
+    { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true }
   );
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', chunk => {
+    if (chromeErrors.length < 4000) chromeErrors += chunk;
+  });
 
   let cdp = null;
   try {
-    const { port, wsPath } = await waitForDevTools(profile, child);
+    const { port, wsPath } = await waitForDevTools(profile, child, () => {
+      const details = chromeErrors.replace(/\s+/g, ' ').trim();
+      return details ? details.slice(-500) : '';
+    });
     cdp = await CdpConnection.connect(`ws://127.0.0.1:${port}${wsPath}`);
 
     const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });

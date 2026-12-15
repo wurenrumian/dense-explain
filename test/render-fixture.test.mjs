@@ -118,7 +118,7 @@ test(
       // Also exercise the screenshot when a browser exists. The capture waits
       // for React, fonts and first paint, which is the whole point of --png.
       const fullArgs = [...base, '-o', fullHtml];
-      if (browser) fullArgs.push('--png');
+      if (browser) fullArgs.push('--png', '--png-wait', '30000');
       const { stdout: fullStdout } = await execFileAsync(process.execPath, fullArgs, {
         cwd: repoRoot,
         timeout: 120000
@@ -146,7 +146,17 @@ test(
 
       const { stdout: sectionStdout } = await execFileAsync(
         process.execPath,
-        [...base, '-o', sectionHtml, '--png-section', 'Second', '--png-output', sectionPng],
+        [
+          ...base,
+          '-o',
+          sectionHtml,
+          '--png-section',
+          'Second',
+          '--png-output',
+          sectionPng,
+          '--png-wait',
+          '30000'
+        ],
         { cwd: repoRoot, timeout: 120000 }
       );
       const section = JSON.parse(sectionStdout);
