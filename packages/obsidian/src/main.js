@@ -176,10 +176,13 @@ export default class DenseExplainPlugin extends Plugin {
       if (file instanceof TFile && file.extension === 'md') this.openNote(file);
       else this.openActiveNote();
     });
-    // Actions outlive the plugin unless they are taken back on unload.
+    // addAction returns the button element and Obsidian has no public
+    // View.removeAction API, so detach the element on unload ourselves.
     this.register(() => {
       try {
-        if (button && typeof view.removeAction === 'function') view.removeAction(button);
+        if (button && typeof button.remove === 'function') button.remove();
+        else if (button && typeof button.detach === 'function') button.detach();
+        else if (button && typeof view.removeAction === 'function') view.removeAction(button);
       } catch {
         // The view was already torn down; its header went with it.
       }

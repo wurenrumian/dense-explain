@@ -36,13 +36,14 @@ export class MarkdownView {
 
   addAction(icon, title, callback) {
     const action = { icon, title, callback };
+    // Real Obsidian returns the header button element; detaching it is the
+    // only cleanup path because View has no public removeAction method.
+    action.remove = () => {
+      this.removed.push(action);
+      this.actions = this.actions.filter(item => item !== action);
+    };
     this.actions.push(action);
     return action;
-  }
-
-  removeAction(action) {
-    this.removed.push(action);
-    this.actions = this.actions.filter(item => item !== action);
   }
 }
 
