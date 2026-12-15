@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { jsx, jsxs } from 'react/jsx-runtime';
 import { ScrollApp } from '@de/app/ScrollApp.jsx';
+import { evaluateDocument } from './document.js';
 import '@de/styles/concept-explain.css';
 
 /**
@@ -13,14 +13,12 @@ import '@de/styles/concept-explain.css';
  * `ScrollApp`, which hands its own component map to the document, so the
  * compiled page never imports anything.
  */
-const FunctionBody = Object.getPrototypeOf(async function () {}).constructor;
-
 export async function mount(code, options = {}) {
   const root = document.getElementById(options.rootId || 'root');
   if (!root) throw new Error('dense-explain: #root not found');
 
   try {
-    const module = await new FunctionBody(String(code))({ jsx, jsxs });
+    const module = await evaluateDocument(code);
     const Document = module.default;
     ReactDOM.createRoot(root).render(
       <React.StrictMode>
