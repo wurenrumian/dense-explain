@@ -3,11 +3,12 @@
  *
  * Reading mode (the default) renders an MDX-friendly Markdown projection, so
  * component tags do not show up as raw JSX. Source mode shows the real file in
- * an editable textarea. The top-right Dense Explain action still builds the
- * full Dense Explain page and opens it in Chrome.
+ * an editable textarea. A single toggle button in the view header (top-right)
+ * switches modes, like Obsidian's own Markdown reading/edit button; it sits
+ * next to the Dense Explain action that builds the full page in Chrome.
  */
 
-import { MarkdownRenderer, TextFileView } from 'obsidian';
+import { MarkdownRenderer, TextFileView, setIcon } from 'obsidian';
 import { mdxToMarkdown } from './reading.js';
 
 export const MDX_VIEW_TYPE = 'dense-explain-mdx';
@@ -38,21 +39,6 @@ export class MdxFileView extends TextFileView {
     contentEl.empty();
     contentEl.addClass('de-mdx-view');
 
-    const toolbar = contentEl.createDiv({ cls: 'de-mdx-toolbar' });
-    const tabs = toolbar.createDiv({ cls: 'de-mdx-tabs', attr: { role: 'tablist' } });
-    this.readingTab = tabs.createEl('button', {
-      cls: 'de-mdx-tab',
-      text: '阅读',
-      attr: { type: 'button', role: 'tab' }
-    });
-    this.sourceTab = tabs.createEl('button', {
-      cls: 'de-mdx-tab',
-      text: '源码',
-      attr: { type: 'button', role: 'tab' }
-    });
-    this.readingTab.addEventListener('click', () => this.setMode('reading'));
-    this.sourceTab.addEventListener('click', () => this.setMode('source'));
-
     const body = contentEl.createDiv({ cls: 'de-mdx-body' });
     this.readingEl = body.createDiv({
       cls: 'de-mdx-pane de-mdx-reading markdown-preview-view markdown-rendered'
@@ -64,6 +50,12 @@ export class MdxFileView extends TextFileView {
     this.sourceEl.addEventListener('input', () => {
       this.data = this.sourceEl.value;
       this.requestSave();
+    });
+
+    // One header button (top-right) toggles reading/source, mirroring
+    // Obsidian's own note mode toggle instead of taking a row above the page.
+    this.modeAction = this.addAction('book-open', '阅读', () => {
+      this.setMode(this.mode === 'reading' ? 'source' : 'reading');
     });
 
     this.applyMode();
@@ -141,13 +133,18 @@ export class MdxFileView extends TextFileView {
       this.sourceEl.classList.toggle('is-hidden', this.mode !== 'source');
       this.sourceEl.setAttr?.('aria-hidden', this.mode !== 'source' ? 'true' : 'false');
     }
-    if (this.readingTab) {
-      this.readingTab.classList.toggle('is-active', this.mode === 'reading');
-      this.readingTab.setAttr?.('aria-selected', this.mode === 'reading' ? 'true' : 'false');
-    }
-    if (this.sourceTab) {
-      this.sourceTab.classList.toggle('is-active', this.mode === 'source');
-      this.sourceTab.setAttr?.('aria-selected', this.mode === 'source' ? 'true' : 'false');
-    }
+    this.updateModeAction();
+  }
+
+  updateModeAction() {
+    const action = this.modeAction;
+    if (!action) return;
+    // Show the mode the button switches *to*, as native Obsidian does.
+    const target = this.mode === 'reading' ? 'source' : 'reading';
+    const icon = target === 'reading' ? 'book-open' : 'code';
+    const label = target === 'reading' ? '阅读' : '源码';
+    setIcon(action, icon);
+    action.setAttribute?.('aria-label', label);
+    action.title = label;
   }
 }

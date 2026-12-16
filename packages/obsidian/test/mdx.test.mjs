@@ -24,9 +24,9 @@ test('mdxToMarkdown maps dense explain components to ordinary Markdown elements'
     '  A --> B`} />',
     '    <CodeBlock language="js" title="示例">{`const a = 1;`}</CodeBlock>',
     '    <Figure src="./assets/pic.png" alt="示意图" caption="图注" />',
-    '    <DataTable title="数据" headers={[\'名称\', \'值\']} rows={[[\'甲\', 1], [\'乙\', 2]]} />',
-    '    <Checklist title="检查" items={[{text:\'通过\',status:\'pass\'},{text:\'失败\',status:\'fail\',note:\'原因\'}]} />',
-    '    <References title="引用" items={[{id:\'ref1\', authors:\'作者\', year:\'2026\', title:\'标题\'}]} />',
+    "    <DataTable title=\"数据\" headers={['名称', '值']} rows={[['甲', 1], ['乙', 2]]} />",
+    "    <Checklist title=\"检查\" items={[{text:'通过',status:'pass'},{text:'失败',status:'fail',note:'原因'}]} />",
+    "    <References title=\"引用\" items={[{id:'ref1', authors:'作者', year:'2026', title:'标题'}]} />",
     '    <Mystery title="未知组件">保留内容</Mystery>',
     '  </ScrollSection>',
     '</ScrollDocument>',
@@ -56,19 +56,28 @@ test('mdxToMarkdown maps dense explain components to ordinary Markdown elements'
   assert.match(markdown, /\*\*引用\*\*/);
   assert.match(markdown, /\*\*未知组件\*\*\n\n保留内容/);
   const proseWithoutFences = markdown.replace(/```[\s\S]*?```/g, '');
-  assert.doesNotMatch(proseWithoutFences, /<(?:ScrollDocument|ScrollHeader|ScrollSection|Callout|Quote|Details|Math|MathBlock|Mermaid|CodeBlock|Figure|DataTable|Checklist|References|Mystery)\b/);
+  assert.doesNotMatch(
+    proseWithoutFences,
+    /<(?:ScrollDocument|ScrollHeader|ScrollSection|Callout|Quote|Details|Math|MathBlock|Mermaid|CodeBlock|Figure|DataTable|Checklist|References|Mystery)\b/
+  );
   assert.match(markdown, /<Callout type="danger">代码里的标签不动<\/Callout>/);
 });
 
 test('mdxToMarkdown cleans the real guide and compile-runtime examples', async () => {
   for (const relative of ['content/scroll-guide.mdx', 'content/compile-runtime.mdx']) {
-    const source = await fs.readFile(path.resolve(import.meta.dirname, '../../..', relative), 'utf8');
+    const source = await fs.readFile(
+      path.resolve(import.meta.dirname, '../../..', relative),
+      'utf8'
+    );
     const markdown = mdxToMarkdown(source);
     assert.match(markdown, /^# /);
     assert.match(markdown, /^## /m);
     assert.match(markdown, /> \[!/);
     const withoutCode = markdown.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
-    assert.doesNotMatch(withoutCode, /<\/?(?:Scroll|Callout|Mermaid|Math|DataTable|References|Quote|Details|Figure|Checklist)\b/);
+    assert.doesNotMatch(
+      withoutCode,
+      /<\/?(?:Scroll|Callout|Mermaid|Math|DataTable|References|Quote|Details|Figure|Checklist)\b/
+    );
   }
 });
 
@@ -94,8 +103,21 @@ test('MdxFileView defaults to reading, strips tags, and switches to editable sou
   assert.equal(view.sourceEl.value, source);
   assert.equal(view.readingEl.sourcePath, file.path);
 
-  view.setMode('source');
+  // One header toggle button (not page content) switches to the other mode.
+  assert.equal(view.actions.length, 1);
+  assert.equal(view.actions[0].icon, 'code');
+  assert.equal(view.actions[0].attrs['aria-label'], '源码');
+  assert.equal(view.contentEl.children.length, 1);
+  assert.equal(view.contentEl.children[0].classList.contains('de-mdx-body'), true);
+  assert.equal(
+    view.contentEl.children.some(el => el.classList.contains('de-mdx-toolbar')),
+    false
+  );
+
+  view.actions[0].callback();
   assert.equal(view.mode, 'source');
+  assert.equal(view.actions[0].icon, 'book-open');
+  assert.equal(view.actions[0].attrs['aria-label'], '阅读');
   assert.equal(view.readingEl.classList.contains('is-hidden'), true);
   assert.equal(view.sourceEl.classList.contains('is-hidden'), false);
 
@@ -105,8 +127,11 @@ test('MdxFileView defaults to reading, strips tags, and switches to editable sou
   assert.equal(view.getViewData(), changed);
   assert.equal(view.saved, 1);
 
-  view.setMode('reading');
+  view.actions[0].callback();
   await tick();
+  assert.equal(view.mode, 'reading');
+  assert.equal(view.actions[0].icon, 'code');
+  assert.equal(view.actions[0].attrs['aria-label'], '源码');
   assert.equal(view.readingEl.classList.contains('is-hidden'), false);
   assert.match(view.readingEl.rendered, /# 新标题/);
   assert.equal(view.readingEl.rendered.includes('<ScrollDocument'), false);

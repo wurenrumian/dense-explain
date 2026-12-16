@@ -93,7 +93,7 @@ npm run build:plugin                              # 预构建 runtime + 打包�
 node scripts/install-plugin.mjs <vaultDir>        # 装到 <vault>/.obsidian/plugins/dense-explain
 ```
 
-加载后在 Obsidian 里打开 `.md` 或 `.mdx` 笔记，点右上角 Dense Explain 按钮（或 ribbon / 命令面板 / 右键菜单）即可生成页面到 `<vault>/.dense-explain/` 并交给 Chrome 打开；也可在设置里切换「打开 HTML 的浏览器」。`.mdx` 默认以「阅读 / 源码」双模式视图打开：阅读模式隐藏 JSX 标签并把常见组件映射为 Markdown/Obsidian 元素，源码模式可直接编辑保存；完整组件页面以 Chrome 打开结果为准。详见 [Obsidian 插件指南](docs/OBSIDIAN.md) 与 [`packages/obsidian/README.md`](packages/obsidian/README.md)。
+加载后在 Obsidian 里打开 `.md` 或 `.mdx` 笔记，点右上角 Dense Explain 按钮（或 ribbon / 命令面板 / 右键菜单）即可生成页面到 `<vault>/.dense-explain/` 并交给 Chrome 打开；也可在设置里切换「打开 HTML 的浏览器」。`.mdx` 默认以「阅读 / 源码」双模式视图打开，编辑器右上角头部有一个切换按钮（类似 Obsidian 原生的阅读/编辑切换）：阅读模式隐藏 JSX 标签并把常见组件映射为 Markdown/Obsidian 元素，源码模式可直接编辑保存；完整组件页面以 Chrome 打开结果为准。详见 [Obsidian 插件指南](docs/OBSIDIAN.md) 与 [`packages/obsidian/README.md`](packages/obsidian/README.md)。
 
 `preview --live` 是同一渲染器的常驻形态：第一条命令在后台起一个全机共享的隐藏服务（`~/.dense-explain/server.json`），之后每次 `--live` 只重算该文档的 MDX（热后毫秒级），`--png` 约 2s 出图，且支持 `--skin`/`--style`/`--default-mode`/`--plain` 按次生效。服务只绑 `127.0.0.1`、没有 token，不同文档按路径自动隔离 session，适合单 agent 反复迭代或多 agent 并行共用（多 agent 时由协调者 `serve --stop` 收尾，或等后台服务按默认 10 分钟空闲自退）。交付仍用不带 `--live` 的 `build` / `preview` 单文件产物。
 

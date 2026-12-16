@@ -22,7 +22,7 @@ node scripts/install-plugin.mjs <vaultDir>        # 安装到 <vault>/.obsidian/
 
 入口：
 
-- 笔记右上角的 `file-code` 按钮（与阅读/编辑切换按钮并列；`.mdx` 自定义视图同样带该按钮）。
+- 笔记右上角的 `file-code` 按钮（与阅读/编辑切换按钮并列；`.mdx` 自定义视图同样带该按钮，并另有一个「阅读 / 源码」切换按钮）。
 - 左侧 ribbon、命令面板（`Dense Explain:` 开头的命令）。
 - 文件列表 / 标签页右键（`Dense Explain：在浏览器打开`）与编辑器右键。
 
@@ -42,7 +42,7 @@ node scripts/install-plugin.mjs <vaultDir>        # 安装到 <vault>/.obsidian/
 
 ### `.mdx` 笔记
 
-`.mdx` 由插件自己的自定义视图 `dense-explain-mdx` 打开（不是 Obsidian 原生 Markdown 视图），顶部可切换两个模式：
+`.mdx` 由插件自己的自定义视图 `dense-explain-mdx` 打开（不是 Obsidian 原生 Markdown 视图），编辑器右上角头部有一个切换按钮（类似 Obsidian 原生笔记的阅读/编辑按钮）：阅读模式下显示 `code` 图标（悬停提示「源码」），点击进入源码；源码模式下显示 `book-open` 图标（提示「阅读」），点击回到阅读：
 
 - **阅读（默认）**：用 Obsidian 的 Markdown 渲染器显示去掉组件标签的简化内容，容易与 Markdown 互换的形状映射为对应元素：`ScrollHeader`/`ScrollSection` → 标题；`Callout`/`Insight`/`Details` → callout；`Quote` → 引用块；`Math`/`MathBlock` → LaTeX；`Mermaid` → mermaid 代码块；`CodeBlock`/`CodeTabs`/`CodeDiff` 等 → 代码围栏；`Figure` → 图片；`DataTable`/`Compare`/`Chart` 等 → 表格；`Checklist` → 任务列表。未知或复杂组件去标签但保留标题和文本内容；不执行 JSX/JS/ESM。
 - **源码**：显示并可直接编辑原始 `.mdx` 文件，保存行为同普通文本文件。

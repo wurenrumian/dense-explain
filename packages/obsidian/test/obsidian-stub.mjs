@@ -168,7 +168,17 @@ export class TextFileView {
   }
 
   addAction(icon, title, callback) {
-    const action = { icon, title, callback };
+    // Real Obsidian returns the header button element itself.
+    const action = {
+      icon,
+      title,
+      callback,
+      attrs: {},
+      classList: new FakeClassList(),
+      setAttribute(name, value) {
+        this.attrs[name] = value;
+      }
+    };
     action.remove = () => {
       this.removed.push(action);
       this.actions = this.actions.filter(item => item !== action);
@@ -188,6 +198,11 @@ export class TextFileView {
   setViewData() {}
 
   clear() {}
+}
+
+/** Header action buttons update their icon through Obsidian's setIcon helper. */
+export function setIcon(el, icon) {
+  el.icon = icon;
 }
 
 export class MarkdownRenderer {
@@ -275,7 +290,11 @@ export class Modal extends Chain {
   constructor(app) {
     super();
     this.app = app;
-    this.contentEl = { empty() {}, createEl: () => ({ createEl: () => ({}), setText() {} }), addClass() {} };
+    this.contentEl = {
+      empty() {},
+      createEl: () => ({ createEl: () => ({}), setText() {} }),
+      addClass() {}
+    };
   }
 
   open() {
