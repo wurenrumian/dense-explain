@@ -1,6 +1,6 @@
 # Dense Explain
 
-`dense-explain` 是一个面向 AI agent 的知识讲解 skill：它把主题组织成语义化 MDX，再编译为可独立打开的交互式 HTML。
+`dense-explain` 是一个面向 AI agent 的知识讲解工具集：它把主题组织成语义化 MDX，再编译为可独立打开的交互式 HTML。项目包含 skill、npm/CLI 包 `dense-explain`，以及作为仓库一部分维护的 **Obsidian 插件**（`packages/obsidian`）。
 
 它适合生成：
 
@@ -15,6 +15,7 @@
 - **分层组织**：用章节与小节标题从全局概览、主要阶段、局部机制展开到实现细节和边界反例，目录面板自动生成章节导航。
 - **单一页面外壳 `scroll`**：适合连续阅读的长文档；5.0 起 atlas 外壳与渲染层已移除，存量文件按迁移说明平铺为章节。
 - **Markdown 直转**：现成的 `.md` 文件一条命令即可结构化直转为 `scroll` HTML——标题变章节、纯文本表格变整宽表、有序短列表变步骤条等形状确定的块自动升级为组件，其余块保真排版；加 `--plain` 只保真不升级。公式仍需在 MDX 中用 `<Math>` / `<MathBlock>`，`.md` 直转不会把 `$$` 升级为公式。
+- **Obsidian 插件**：在 vault 里把 `.md` 或 `.mdx` 笔记一键生成 Dense Explain 页面并用 Chrome 打开（页面通过本地只读服务提供，便于 Gemini 等浏览器侧栏读取上下文）；`.mdx` 内置「阅读 / 源码」双模式视图，点击右上角则直接按真实 MDX 编译并保留完整组件。
 - **共享信息组件**：支持 `CodeBlock`（代码、命令与伪代码）、`Insight`、`Flow`、`FrameworkModel`、`MatrixModel`、`Mermaid`、`RelationMap`、`NoteGrid`、`Callout`、`Details`、`Quote`（引用块）、`Columns`、`Grid`、`Stack`、`Tabs`、`CodeTabs`（多段代码切换）、`AnnotatedCode`（行标注代码）、`PropertyList`（规格表）、`TreeView`（层级树）和 `Checklist`（验证清单）等组件。
 - **学习闭环与溯源**：`LearningObjectives`/`KeyQuestion` 开场，`WorkedExample`/`Step` 逐步推演，`Quiz` 即时自测，`KeyTakeaways` 收束；`Source`/`Confidence` 标注来源类型与置信度，`Term` 提供行内术语释义。
 - **数据与行为模型**：`DataTable`（中立表格）、`Metric`（头条数字）、`StateMachine`（状态迁移）、`DecisionTree`（分支决策）、`FeedbackLoop`（反馈回路）和 `CodeDiff`（改动对比）。
@@ -27,6 +28,7 @@
 ## 文档导航
 
 - [内容编写指南](docs/FRAMEWORK.md)：页面结构、编写语义 MDX、使用组件。
+- [Obsidian 插件指南](docs/OBSIDIAN.md)：安装、`.md`/`.mdx` 工作流、输出与开发验证。
 - [CLI 与开发指南](docs/USAGE.md)：构建、资源、外观、仓库开发与发布。
 - [完整文档索引](docs/README.md)。
 
@@ -80,6 +82,18 @@ npx dense-explain article.mdx --inline-assets
 ```
 
 使用 `-o` 指定输出路径；已有输出会被直接覆盖，`guide` 还会覆盖输出目录旁的 `assets/`（`--force` 保留为兼容用的空操作）。校验未通过时构建会被阻止，可用 `--no-validate` 强制跳过。`preview` 的截图调用本机 Chrome/Edge（Node 22+），会等 React 挂载，并尽量等字体就绪（字体等待上限 2.5s）再截；`--png-selector` 可按 CSS 选择器截取任意元素。
+
+## Obsidian 插件
+
+插件位于本仓库 [`packages/obsidian/`](packages/obsidian/README.md)，与 CLI/skill 共享内容与渲染层，直接从仓库构建并安装到 vault：
+
+```bash
+npm install
+npm run build:plugin                              # 预构建 runtime + 打包插件
+node scripts/install-plugin.mjs <vaultDir>        # 装到 <vault>/.obsidian/plugins/dense-explain
+```
+
+加载后在 Obsidian 里打开 `.md` 或 `.mdx` 笔记，点右上角 Dense Explain 按钮（或 ribbon / 命令面板 / 右键菜单）即可生成页面到 `<vault>/.dense-explain/` 并交给 Chrome 打开；也可在设置里切换「打开 HTML 的浏览器」。`.mdx` 默认以「阅读 / 源码」双模式视图打开：阅读模式隐藏 JSX 标签并把常见组件映射为 Markdown/Obsidian 元素，源码模式可直接编辑保存；完整组件页面以 Chrome 打开结果为准。详见 [Obsidian 插件指南](docs/OBSIDIAN.md) 与 [`packages/obsidian/README.md`](packages/obsidian/README.md)。
 
 `preview --live` 是同一渲染器的常驻形态：第一条命令在后台起一个全机共享的隐藏服务（`~/.dense-explain/server.json`），之后每次 `--live` 只重算该文档的 MDX（热后毫秒级），`--png` 约 2s 出图，且支持 `--skin`/`--style`/`--default-mode`/`--plain` 按次生效。服务只绑 `127.0.0.1`、没有 token，不同文档按路径自动隔离 session，适合单 agent 反复迭代或多 agent 并行共用（多 agent 时由协调者 `serve --stop` 收尾，或等后台服务按默认 10 分钟空闲自退）。交付仍用不带 `--live` 的 `build` / `preview` 单文件产物。
 

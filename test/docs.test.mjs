@@ -10,6 +10,7 @@ const docs = [
   'README.md',
   'docs/README.md',
   'docs/FRAMEWORK.md',
+  'docs/OBSIDIAN.md',
   'docs/USAGE.md',
   'packages/dense-explain/README.md'
 ];
@@ -17,11 +18,14 @@ const read = relative => readFileSync(path.join(repoRoot, relative), 'utf8');
 
 test('project documentation has a clear entry point and role split', () => {
   assert.match(read('README.md'), /\[内容编写指南\]\(docs\/FRAMEWORK\.md\)/);
+  assert.match(read('README.md'), /\[Obsidian 插件指南\]\(docs\/OBSIDIAN\.md\)/);
   assert.match(read('README.md'), /\[CLI 与开发指南\]\(docs\/USAGE\.md\)/);
   assert.match(read('README.md'), /\[完整文档索引\]\(docs\/README\.md\)/);
   assert.match(read('docs/FRAMEWORK.md'), /^# Dense Explain 内容编写指南/);
+  assert.match(read('docs/OBSIDIAN.md'), /^# Obsidian 插件指南/);
   assert.match(read('docs/USAGE.md'), /^# Dense Explain CLI 与开发指南/);
   assert.ok(read('docs/README.md').includes('../skills/dense-explain/SKILL.md'));
+  assert.ok(read('docs/README.md').includes('./OBSIDIAN.md'));
 });
 
 test('relative Markdown links in project docs resolve', () => {

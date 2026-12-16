@@ -1,6 +1,8 @@
 # Dense Explain for Obsidian
 
-把 vault 里的一篇 Markdown 或 MDX（按普通 Markdown 处理）转成 Dense Explain 的 scroll 页面，并用 Chrome 打开——于是浏览器的 AI 侧栏（Gemini）能读到你正在看的那一页。
+把 vault 里的一篇 Markdown 或 MDX 转成 Dense Explain 的 scroll 页面，并用 Chrome 打开——于是浏览器的 AI 侧栏（Gemini）能读到你正在看的那一页。
+
+本文件是插件的完整参考；面向使用者的简要指南见 [`docs/OBSIDIAN.md`](../../docs/OBSIDIAN.md)。
 
 ## 入口
 

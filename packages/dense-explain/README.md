@@ -88,6 +88,7 @@ Run `npx dense-explain help` for the full flag list.
 - Documentation index: [`docs/README.md`](https://github.com/wurenrumian/dense-explain/blob/master/docs/README.md)
 - Framework guide: [`docs/FRAMEWORK.md`](https://github.com/wurenrumian/dense-explain/blob/master/docs/FRAMEWORK.md)
 - Usage recipes: [`docs/USAGE.md`](https://github.com/wurenrumian/dense-explain/blob/master/docs/USAGE.md)
+- Obsidian plugin guide: [`docs/OBSIDIAN.md`](https://github.com/wurenrumian/dense-explain/blob/master/docs/OBSIDIAN.md) — the plugin lives in the same repository under `packages/obsidian/`, built and installed from source.
 
 ## License
 

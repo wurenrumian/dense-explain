@@ -179,6 +179,21 @@ npm run verify       # 并行跑 test+lint+format:check+check:sync+build（--qui
 
 定向验证（改动面较小时）：测试按文件并行执行，单文件可用 `node --test test/<name>.test.mjs` 直接跑（如校验器改动跑 `test/validate-content.test.mjs`、转换器跑 `test/convert-markdown.test.mjs`），全量 `npm test` 留给提交前；全套检查可用 `npm run verify` 并行执行（test/lint/format:check/check:sync/build 同时跑，输出按任务分组）。构建耗时主要由单文件形态决定：无 `<Math>`/`<Mermaid>` 的页面约 1–2 秒，含 `<Math>` 的整页构建约 3–4 秒（2026-12 本机实测），这部分是离线单文件输出的固有成本。
 
+### Obsidian 插件（packages/obsidian）
+
+Obsidian 插件与 CLI/skill 同仓库维护，共享根 `src/` 的语义组件与 `packages/runtime` 的预构建渲染器；用户与贡献者指南见 [`OBSIDIAN.md`](./OBSIDIAN.md)，完整插件参考见 [`packages/obsidian/README.md`](../packages/obsidian/README.md)。常用命令：
+
+```bash
+npm run build:runtime                              # 改根 src/ 后重建四份 runtime
+npm run build:obsidian                             # 只打包插件（runtime 已有）
+npm run build:plugin                               # build:runtime + build:obsidian
+node scripts/install-plugin.mjs <vaultDir>         # 复制到 <vault>/.obsidian/plugins/dense-explain
+node --import ./packages/obsidian/test/register.mjs --test "packages/obsidian/test/*.test.mjs"
+npx eslint packages/obsidian/src packages/obsidian/test
+```
+
+插件测试用 `packages/obsidian/test` 内的 Obsidian stub，不需要启动 Obsidian。插件源码、样式、测试与 `main.js` 打包配置都在 `packages/obsidian/`；根 `npm run verify` 面向 CLI/内容/模板，改动插件后另跑上面的插件测试与 ESLint。
+
 ### 局部预览与截图
 
 发布包里的命令，任意目录可用：
@@ -249,12 +264,16 @@ src/app/                      # 外观状态与载体入口（use-appearance、S
 src/components/               # MDX 组件实现
 src/model/                    # 校验、引用、图编号、关系类型、皮肤与 Markdown 转换
 src/styles/                   # 基础样式、皮肤、组件风格与动效
-scripts/sync-template.mjs     # 将 src/ 同步到 npm 包模板
+packages/dense-explain/       # 发布到 npm 的 CLI 包、模板与 bin
+packages/obsidian/            # Obsidian 插件源码（src/render、build、vault、open、mdx）、样式、测试与 README
+packages/runtime/             # 预构建的 scroll 运行时（lite/mermaid/math/full）
+scripts/sync-template.mjs     # 将 src/ 同步到 npm 包模板；同步 skill 内的指南与示例
 scripts/render-fixture.mjs    # 把片段/整页编译为 tmp/preview/ 下的局部预览
-test/                         # 测试
+scripts/install-plugin.mjs    # 将 packages/obsidian/dist 安装到 vault
+test/                         # CLI、内容校验、文档一致性与发布包测试
 ```
 
-`src/` 是运行时实现的唯一真相源。npm 包模板和 skill 中的示例由同步脚本生成。
+`src/` 是运行时实现的唯一真相源。npm 包模板和 skill 中的示例由同步脚本生成；Obsidian 插件直接复用同一根 `src/`（经 `packages/runtime` 预构建）与自身的 Obsidian 方言/视图层，详细结构见 [`OBSIDIAN.md`](./OBSIDIAN.md)。
 
 ## 7. Skill 文档与生成物
 
