@@ -8,7 +8,7 @@
  */
 export function slugForVaultPath(vaultPath) {
   return String(vaultPath)
-    .replace(/\.md$/i, '')
+    .replace(/\.mdx?$/i, '')
     .replace(/\\/g, '/')
     .replace(/^\/+/, '')
     .replace(/\//g, '--')

@@ -10,7 +10,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { compileNote, buildPage, runtimeFlavour } from '../render/pipeline.js';
+import {
+  compileNote,
+  compileMdxNote,
+  hasEsmModuleLines,
+  buildPage,
+  runtimeFlavour
+} from '../render/pipeline.js';
 import { slugifyHeading, stripInlineMarkdown } from '../../../../src/model/convert-markdown.js';
 import {
   rewriteObsidianSyntax,
@@ -138,7 +144,11 @@ export async function buildProject({
       }
     }
 
-    const compiled = await compileNote(prepared, { plain: settings.plain, math: settings.math !== false });
+    const extension = String(job.file.extension || '').toLowerCase();
+    const compiled =
+      extension === 'mdx' && !hasEsmModuleLines(prepared)
+        ? await compileMdxNote(prepared)
+        : await compileNote(prepared, { plain: settings.plain, math: settings.math !== false });
 
     const flavour = runtimeFlavour(compiled.features);
     usedFlavours.add(flavour);

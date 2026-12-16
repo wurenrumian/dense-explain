@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 // callouts and math are checked at the DOM level, not just as compiled JS.
 register('../../../test/support/jsx-css-hook.mjs', import.meta.url);
 
-import { compileNote } from '../src/render/pipeline.js';
+import { compileNote, neutralizeMdxModuleLines } from '../src/render/pipeline.js';
 import { stripObsidianComments } from '../src/render/obsidian-syntax.js';
 
 const React = await import('react');
@@ -72,6 +72,29 @@ test('math in headings, tables, blockquotes and callouts renders', async () => {
     /<blockquote class="semantic-quote">[\s\S]*semantic-math-block[\s\S]*<\/blockquote>/
   );
   assert.match(html, /semantic-callout callout-info[\s\S]*semantic-math-block/);
+});
+
+test('mdx import/export lines render as ordinary Markdown text', async () => {
+  const html = await renderMarkdown(
+    [
+      "import { Chart } from './Chart'",
+      '',
+      "export const meta = { title: 'demo' }",
+      '',
+      '# 标题',
+      '',
+      '正文 **重点**。'
+    ].join('\n')
+  );
+  assert.match(html, /import \{ Chart \} from/);
+  assert.match(html, /export const meta = \{ title:/);
+  assert.match(html, /<strong>重点<\/strong>/);
+  assert.doesNotMatch(html, /&#105;mport|&#101;xport/);
+});
+
+test('mdx module neutralizer leaves fenced and inline code untouched', () => {
+  const markdown = "```js\nimport x from 'y'\nexport const a = 1\n```\n\n`export const b = 2`\n";
+  assert.equal(neutralizeMdxModuleLines(markdown), markdown);
 });
 
 test('stripObsidianComments removes prose comments but leaves code untouched', () => {

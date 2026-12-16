@@ -39,8 +39,8 @@ export class DenseExplainSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('浏览器')
-      .setDesc('Chrome 才有 Gemini 侧栏；自动查找失败时回退系统默认浏览器。')
+      .setName('打开 HTML 的浏览器')
+      .setDesc('生成后的页面默认用 Chrome 打开（自动查找；找不到时回退系统默认浏览器）；Chrome 才有 Gemini 侧栏。')
       .addDropdown(dropdown => {
         for (const option of BROWSER_OPTIONS) dropdown.addOption(option.id, option.label);
         dropdown.setValue(this.plugin.settings.browser).onChange(async value => {

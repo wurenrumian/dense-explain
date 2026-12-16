@@ -21,17 +21,33 @@ export function resolveFile(app, linkpath, sourcePath) {
   // Fall back to a case-insensitive suffix match, which also covers attachment
   // paths written relative to the vault root.
   const wanted = linkpath.toLowerCase();
+  const stripNoteExtension = value => value.replace(/\.mdx?$/i, '');
   return (
     app.vault.getFiles().find(file => {
       const path = file.path.toLowerCase();
-      return path === wanted || path.endsWith('/' + wanted) || file.basename.toLowerCase() === wanted;
+      const withoutExtension = stripNoteExtension(path);
+      return (
+        path === wanted ||
+        path.endsWith('/' + wanted) ||
+        file.basename.toLowerCase() === wanted ||
+        withoutExtension === wanted ||
+        withoutExtension.endsWith('/' + wanted)
+      );
     }) ?? null
   );
 }
 
+/** Note formats the plugin handles. `.mdx` is converted as plain Markdown. */
+export const NOTE_EXTENSIONS = ['md', 'mdx'];
+
+/** True when an extension belongs to a note the renderer can convert. */
+export function isNoteExtension(extension) {
+  return NOTE_EXTENSIONS.includes(String(extension || '').replace(/^\./, '').toLowerCase());
+}
+
 /** True when a file is a note the renderer can convert. */
 export function isNote(file) {
-  return file instanceof TFile && file.extension === 'md';
+  return file instanceof TFile && isNoteExtension(file.extension);
 }
 
 /** Obsidian URI, used for links the page cannot follow itself. */

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import DenseExplainPlugin from '../src/main.js';
 import { runDiagnostics } from '../src/diagnostics.js';
+import { MdxFileView, MDX_VIEW_TYPE } from '../src/mdx/view.js';
 import { MarkdownView, TFile } from 'obsidian';
 
 /**
@@ -13,7 +14,7 @@ import { MarkdownView, TFile } from 'obsidian';
  * The pipeline is covered elsewhere; here we only assert what gets registered.
  */
 
-function makeApp({ leaves = [] } = {}) {
+function makeApp({ leaves = [], activeFile = null } = {}) {
   const events = [];
   const ready = [];
   const workspace = {
@@ -27,7 +28,7 @@ function makeApp({ leaves = [] } = {}) {
     // Obsidian runs every registered callback, so the harness does too.
     layoutReady: () => ready.forEach(callback => callback()),
     iterateAllLeaves: callback => leaves.forEach(callback),
-    getActiveFile: () => null
+    getActiveFile: () => activeFile
   };
   workspace.events = events;
   workspace.leaves = leaves;
@@ -62,6 +63,8 @@ test('onload registers commands, menus, ribbon and settings', async () => {
 
   assert.equal(plugin.ribbonIcons.length, 1);
   assert.equal(plugin.settingTabs.length, 1);
+  assert.deepEqual(plugin.registeredExtensions, [{ extensions: ['mdx'], viewType: 'dense-explain-mdx' }]);
+  assert.ok(plugin.registeredViews.some(view => view.type === 'dense-explain-mdx'));
   assert.deepEqual(
     app.workspace.events.map(event => event.name).sort(),
     ['editor-menu', 'file-menu', 'layout-change']
@@ -77,6 +80,7 @@ test('defaults are applied on top of stored data', async () => {
   assert.equal(plugin.settings.math, true);
   assert.equal(plugin.settings.indexPage, true);
   assert.equal(plugin.settings.serveLocally, true);
+  assert.equal(plugin.settings.browser, 'chrome');
   assert.equal(plugin.settings.onboarded, false);
 });
 
@@ -121,6 +125,81 @@ test('open notes get a header button next to the view toggle', async () => {
 
   for (const cleanup of plugin.cleanups) cleanup();
   assert.equal(view.actions.length, 0);
+});
+
+test('mdx notes get the header button, commands and file menu action', async () => {
+  const file = new TFile('笔记/A.mdx');
+  const app = makeApp({ activeFile: file });
+  const plugin = new DenseExplainPlugin(app, { id: 'dense-explain', dir: '.obsidian/plugins/dense-explain', version: '0.1.0' });
+  plugin._data = { onboarded: true };
+  await plugin.onload();
+  const view = new MdxFileView({ app, file }, plugin);
+  app.workspace.leaves.push({ view });
+
+  const opened = [];
+  plugin.openNote = async target => opened.push(target.path);
+  app.workspace.layoutReady();
+  assert.equal(view.getViewType(), MDX_VIEW_TYPE);
+  assert.equal(view.actions.length, 1);
+  view.actions[0].callback();
+  assert.deepEqual(opened, ['笔记/A.mdx']);
+
+  for (const id of ['open-file', 'export-current', 'export-bundle', 'rebuild-current']) {
+    const command = plugin.commands.find(item => item.id === id);
+    assert.equal(command.checkCallback(true), true, `${id} should accept .mdx`);
+  }
+  plugin.commands.find(item => item.id === 'open-current').editorCallback();
+  assert.deepEqual(opened, ['笔记/A.mdx', '笔记/A.mdx']);
+
+  const items = [];
+  const menu = {
+    addItem(callback) {
+      const item = {
+        title: '',
+        setTitle(value) {
+          this.title = value;
+          return this;
+        },
+        setIcon() {
+          return this;
+        },
+        onClick(handler) {
+          this.handler = handler;
+          return this;
+        }
+      };
+      items.push(item);
+      callback(item);
+    }
+  };
+  app.workspace.events.find(event => event.name === 'file-menu').callback(menu, file);
+  assert.equal(items.length, 1);
+  items[0].handler();
+  assert.deepEqual(opened, ['笔记/A.mdx', '笔记/A.mdx', '笔记/A.mdx']);
+});
+
+test('diagnostics accept mdx notes and compile import/export lines as Markdown', async () => {
+  const file = new TFile('Note.mdx');
+  const outputDir = await fs.mkdtemp(path.join(os.tmpdir(), 'de-diag-mdx-'));
+  const app = {
+    workspace: { getActiveFile: () => file },
+    vault: {
+      getName: () => 'test',
+      read: async () => "import { Chart } from './Chart'\n\nexport const meta = { title: 'demo' }\n\n# 标题\n\n正文。\n"
+    }
+  };
+  const checks = await runDiagnostics({
+    app,
+    settings: { browser: 'chrome', math: true },
+    pluginDir: path.resolve(import.meta.dirname, '..'),
+    runtimeRoot: path.resolve(import.meta.dirname, '../../runtime/dist'),
+    outputDir
+  });
+  const note = checks.find(check => check.id === 'note');
+  assert.equal(note?.status, 'ok');
+  assert.equal(note?.detail, 'Note.mdx');
+  const content = checks.find(check => check.id === 'content');
+  assert.equal(content?.status, 'ok');
 });
 
 test('diagnostics accept callouts but warn about MDX citation components in markdown', async () => {

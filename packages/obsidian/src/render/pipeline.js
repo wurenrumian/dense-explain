@@ -15,6 +15,23 @@ import { rewriteObsidianSyntax, stripObsidianComments } from './obsidian-syntax.
 import { renderPage } from './page-template.js';
 import { extractMath, applyMath } from './math.js';
 import { extractCallouts } from './callouts.js';
+import { maskCode } from './code-mask.js';
+
+/**
+ * MDX files are treated as plain Markdown by the plugin (no JSX/ESM is
+ * evaluated). A line starting with `import` or `export` still trips the MDX
+ * compiler after conversion, so render the keywords as HTML entities while
+ * leaving fenced and inline code untouched. Visually it is the same text
+ * ordinary Markdown would show.
+ */
+export function neutralizeMdxModuleLines(markdown) {
+  const { masked, restore } = maskCode(String(markdown).replace(/\r\n/g, '\n'));
+  const neutralized = masked.replace(
+    /^([ \t]*(?:>[ \t]*)*)(import|export)(?=[ \t]|[{(*'"`]|$)/gm,
+    (whole, prefix, keyword) => `${prefix}${keyword === 'import' ? '&#105;mport' : '&#101;xport'}`
+  );
+  return restore(neutralized);
+}
 
 /**
  * @param {string} markdown Note body
@@ -25,7 +42,9 @@ import { extractCallouts } from './callouts.js';
  * @returns {Promise<{mdx:string,code:string,title:string,features:{math:boolean,pele:boolean},diagnostics:object[],links:object[],assets:object[]}>}
  */
 export async function compileNote(markdown, options = {}) {
-  const cleaned = stripObsidianComments(String(markdown).replace(/\r\n/g, '\n'));
+  const cleaned = neutralizeMdxModuleLines(
+    stripObsidianComments(String(markdown).replace(/\r\n/g, '\n'))
+  );
   const { markdown: rewritten, links, assets } = rewriteObsidianSyntax(cleaned, {
     resolveLink: options.resolveLink,
     resolveAsset: options.resolveAsset
@@ -66,6 +85,49 @@ export async function compileNote(markdown, options = {}) {
     diagnostics: analysis.diagnostics,
     links,
     assets
+  };
+}
+
+/**
+ * True when an MDX source contains top-level ESM lines the function-body
+ * compiler cannot execute without a module loader (they are plain text in
+ * Markdown fallback mode).
+ */
+export function hasEsmModuleLines(markdown) {
+  const { masked } = maskCode(String(markdown).replace(/\r\n/g, '\n'));
+  return /^[ \t]*(?:import|export)\b/m.test(masked);
+}
+
+/**
+ * Compiles an existing Dense Explain MDX document as real MDX (components
+ * preserved) instead of flattening it through the Markdown converter. The
+ * document has no imports/exports; those fall back to Markdown handling.
+ */
+export async function compileMdxNote(source, _options = {}) {
+  const mdx = String(source).replace(/\r\n/g, '\n');
+  const analysis = analyzeMdxSource(mdx);
+  let code;
+  try {
+    code = String(
+      await compile(mdx, {
+        outputFormat: 'function-body',
+        providerImportSource: null,
+        remarkPlugins: [remarkGfm]
+      })
+    );
+  } catch (error) {
+    error.mdx = mdx;
+    error.markdown = String(source);
+    throw error;
+  }
+  return {
+    mdx,
+    code,
+    title: analysis.title || '未命名笔记',
+    features: analysis.features,
+    diagnostics: analysis.diagnostics,
+    links: [],
+    assets: []
   };
 }
 

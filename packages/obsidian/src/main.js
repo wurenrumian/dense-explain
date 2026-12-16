@@ -1,6 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { MarkdownView, Notice, Plugin, TFile } from 'obsidian';
+import { MarkdownView, Notice, Plugin } from 'obsidian';
 import { DEFAULT_SETTINGS } from './settings.js';
 import { DenseExplainSettingTab } from './settings-tab.js';
 import { buildProject } from './build/project.js';
@@ -11,6 +11,8 @@ import { explainCompileError } from './build/error-context.js';
 import { OnboardingModal, FailureModal, CleanupModal } from './ui.js';
 import { reconcileOutput, scanOutput, removeOutputFiles, pruneAssets } from './build/reconcile.js';
 import { resolveOutputDir, migrateLegacyOutput } from './output-dir.js';
+import { isNote } from './vault/lookup.js';
+import { MDX_VIEW_TYPE, MdxFileView } from './mdx/view.js';
 
 /**
  * Obsidian front end for dense-explain.
@@ -27,6 +29,10 @@ export default class DenseExplainPlugin extends Plugin {
 
   async onload() {
     await this.loadSettings();
+    // Open `.mdx` in our source/reading view: reading hides component tags and
+    // renders Markdown-friendly forms; source keeps the real file editable.
+    this.registerView(MDX_VIEW_TYPE, leaf => new MdxFileView(leaf, this));
+    this.registerExtensions(['mdx'], MDX_VIEW_TYPE);
     // Stop any loopback static servers when the plugin is disabled/reloaded.
     this.register(() => closeOutputServers());
     // One-time move of the old temp/cache default output when the user has not
@@ -60,7 +66,7 @@ export default class DenseExplainPlugin extends Plugin {
       name: '在浏览器打开此笔记',
       checkCallback: checking => {
         const file = this.app.workspace.getActiveFile();
-        if (!(file instanceof TFile) || file.extension !== 'md') return false;
+        if (!isNote(file)) return false;
         if (!checking) this.openNote(file);
         return true;
       }
@@ -71,7 +77,7 @@ export default class DenseExplainPlugin extends Plugin {
       name: '导出单文件 HTML（可分发）',
       checkCallback: checking => {
         const file = this.app.workspace.getActiveFile();
-        if (!(file instanceof TFile) || file.extension !== 'md') return false;
+        if (!isNote(file)) return false;
         if (!checking) this.exportNote(file);
         return true;
       }
@@ -82,7 +88,7 @@ export default class DenseExplainPlugin extends Plugin {
       name: '打包导出（入口页 + 跟随页 + 附件）',
       checkCallback: checking => {
         const file = this.app.workspace.getActiveFile();
-        if (!(file instanceof TFile) || file.extension !== 'md') return false;
+        if (!isNote(file)) return false;
         if (!checking) this.exportBundle(file);
         return true;
       }
@@ -108,7 +114,7 @@ export default class DenseExplainPlugin extends Plugin {
       name: '强制重建当前笔记（忽略缓存）',
       checkCallback: checking => {
         const file = this.app.workspace.getActiveFile();
-        if (!(file instanceof TFile) || file.extension !== 'md') return false;
+        if (!isNote(file)) return false;
         if (!checking) this.openNote(file, { force: true });
         return true;
       }
@@ -129,7 +135,7 @@ export default class DenseExplainPlugin extends Plugin {
     // File explorer, tab header and other file menus all arrive here.
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file) => {
-        if (!(file instanceof TFile) || file.extension !== 'md') return;
+        if (!isNote(file)) return;
         menu.addItem(item =>
           item
             .setTitle('Dense Explain：在浏览器打开')
@@ -142,7 +148,7 @@ export default class DenseExplainPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on('editor-menu', (menu, _editor, view) => {
         const file = view?.file;
-        if (!(file instanceof TFile)) return;
+        if (!isNote(file)) return;
         menu.addItem(item =>
           item
             .setTitle('Dense Explain：在浏览器打开')
@@ -180,12 +186,14 @@ export default class DenseExplainPlugin extends Plugin {
   }
 
   attachNoteAction(view) {
-    if (!(view instanceof MarkdownView) || this.#decorated.has(view)) return;
+    if (this.#decorated.has(view)) return;
+    const isMdxView = typeof view?.getViewType === 'function' && view.getViewType() === MDX_VIEW_TYPE;
+    if (!(view instanceof MarkdownView) && !isMdxView) return;
     if (typeof view.addAction !== 'function') return;
     this.#decorated.add(view);
     const button = view.addAction('file-code', 'Dense Explain：在浏览器打开', () => {
       const file = view.file;
-      if (file instanceof TFile && file.extension === 'md') this.openNote(file);
+      if (isNote(file)) this.openNote(file);
       else this.openActiveNote();
     });
     // addAction returns the button element and Obsidian has no public
@@ -227,7 +235,7 @@ export default class DenseExplainPlugin extends Plugin {
 
   showOnboarding({ firstRun }) {
     const active = this.app.workspace.getActiveFile();
-    const canTry = active instanceof TFile && active.extension === 'md';
+    const canTry = isNote(active);
     new OnboardingModal(this.app, {
       firstRun,
       runChecks: () =>
@@ -250,8 +258,8 @@ export default class DenseExplainPlugin extends Plugin {
 
   openActiveNote() {
     const file = this.app.workspace.getActiveFile();
-    if (!(file instanceof TFile) || file.extension !== 'md') {
-      new Notice('Dense Explain：当前不是 Markdown 笔记');
+    if (!isNote(file)) {
+      new Notice('Dense Explain：当前不是 Markdown / MDX 笔记');
       return;
     }
     this.openNote(file);

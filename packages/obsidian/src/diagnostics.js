@@ -12,8 +12,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Platform } from 'obsidian';
 import { chromeCandidates, findChrome } from './open/browser.js';
-import { compileNote } from './render/pipeline.js';
+import { compileNote, compileMdxNote, hasEsmModuleLines } from './render/pipeline.js';
 import { explainCompileError } from './build/error-context.js';
+import { isNote } from './vault/lookup.js';
 
 const RUNTIME_FILES = ['lite', 'mermaid', 'math', 'full'].flatMap(flavour => [
   path.join(flavour, 'runtime.js'),
@@ -79,7 +80,7 @@ export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, ou
 
   const chrome = findChrome(settings);
   if (settings.browser === 'default') {
-    add('browser', '浏览器', 'ok', '使用系统默认浏览器打开', 'Chrome 才有 Gemini 侧栏，改设置里的「浏览器」为 Chrome。');
+    add('browser', '浏览器', 'ok', '使用系统默认浏览器打开', 'Chrome 才有 Gemini 侧栏，改设置里的「打开 HTML 的浏览器」为 Chrome。');
   } else if (chrome) {
     add('browser', '浏览器', 'ok', chrome);
   } else {
@@ -93,23 +94,24 @@ export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, ou
   }
 
   const active = app.workspace.getActiveFile();
-  const isNote = active && active.extension === 'md';
+  const noteFile = isNote(active);
   add(
     'note',
     '当前笔记',
-    isNote ? 'ok' : 'warn',
-    isNote ? active.path : '当前没有打开 Markdown 笔记',
-    '打开一篇 .md 笔记再试，或用命令面板搜索「Dense Explain」。'
+    noteFile ? 'ok' : 'warn',
+    noteFile ? active.path : '当前没有打开 Markdown / MDX 笔记',
+    '打开一篇 .md 或 .mdx 笔记再试，或用命令面板搜索「Dense Explain」。'
   );
 
-  if (isNote) {
+  if (noteFile) {
     try {
       const text = await app.vault.read(active);
 
       // Dry run: the environment checks above cannot see content-level parse
       // errors, and those are the ones that fail the first build.
       try {
-        await compileNote(text, { math: settings.math !== false });
+        if (active.extension === 'mdx' && !hasEsmModuleLines(text)) await compileMdxNote(text);
+        else await compileNote(text, { math: settings.math !== false });
         add('content', '内容可以编译', 'ok', '预览转换通过，点开不会因语法失败');
       } catch (error) {
         const explained = explainCompileError(error, text);
@@ -136,12 +138,17 @@ export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, ou
         );
       }
       if (hasMdxCitations) {
+        const isMdx = active.extension === 'mdx';
         add(
           'citations',
           '文献引用组件',
           'warn',
-          '检测到 <Cite> / <References>：插件只做 Markdown 直转，原始 MDX 组件会被当作 HTML 剥除',
-          '改用 GFM 脚注 [^1]，或把这篇笔记作为 .mdx 交给 CLI 编译。'
+          isMdx
+            ? '检测到 <Cite> / <References>：Obsidian 阅读视图只做 Markdown 简化显示；点右上角按钮在 Chrome 打开完整页面可看到组件渲染'
+            : '检测到 <Cite> / <References>：.md 按普通 Markdown 直转，不编译 JSX 组件，原始 MDX 组件会被当作 HTML 剥除',
+          isMdx
+            ? '需要完整组件效果时在 Chrome 页面查看；阅读视图里会以简化文本显示。'
+            : '改用 GFM 脚注 [^1]；需要完整 MDX 组件渲染时改用 .mdx（Chrome 页面）或 CLI。'
         );
       }
     } catch {

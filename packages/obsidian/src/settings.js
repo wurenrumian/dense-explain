@@ -42,7 +42,7 @@ export const SKIN_OPTIONS = ['aurora', 'ember', 'verdant', 'sakura', 'noir'];
 export const MODE_OPTIONS = ['system', 'light', 'dark'];
 export const STYLE_OPTIONS = ['manuscript', 'classic', 'shadcn', 'elastic'];
 export const BROWSER_OPTIONS = [
-  { id: 'chrome', label: 'Chrome（自动查找）' },
+  { id: 'chrome', label: 'Chrome（自动查找，默认）' },
   { id: 'default', label: '系统默认浏览器' },
   { id: 'custom', label: '自定义可执行文件' }
 ];

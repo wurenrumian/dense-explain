@@ -1,17 +1,30 @@
 # Dense Explain for Obsidian
 
-把 vault 里的一篇 Markdown 转成 Dense Explain 的 scroll 页面，并用 Chrome 打开——于是浏览器的 AI 侧栏（Gemini）能读到你正在看的那一页。
+把 vault 里的一篇 Markdown 或 MDX（按普通 Markdown 处理）转成 Dense Explain 的 scroll 页面，并用 Chrome 打开——于是浏览器的 AI 侧栏（Gemini）能读到你正在看的那一页。
 
 ## 入口
 
 - **笔记头部图标**：阅读/编辑视图右上角那个书本按钮旁边，点一下就出页面（位置随标签页走，新开的标签页也会出现）。
 - **左侧 ribbon**、**命令面板**（`Dense Explain:` 开头的命令）、**文件列表 / 标签页右键**、**编辑器右键**。
 
+## MDX 文件
+
+vault 里的 `.mdx` 由插件自己的视图打开，顶部有「阅读 / 源码」两个模式，**默认进入阅读**。Dense Explain 的头部按钮、命令、右键菜单、双链、深度跟随、导出与清理也把 `.mdx` 当笔记处理。
+
+- **阅读模式**：用 Obsidian 自己的阅读渲染器显示一份去掉组件标签的 Markdown，组件形状会尽量变成对应元素：
+  - `ScrollHeader` / `ScrollSection` → `#` / `##` 标题；`ScrollDocument`、`ScrollProse` 和布局容器只保留内容。
+  - `Callout` / `Insight` / `Details` → Obsidian callout（可折叠），`Quote` → 引用块。
+  - `Math` / `MathBlock` → `$…$` / `$$…$$`；`Mermaid` → `mermaid` 代码块；`CodeBlock`、`Implementation`、`CodeTabs`、`AnnotatedCode`、`CodeDiff` → 代码围栏。
+  - `Figure` → Markdown 图片；`DataTable`、`DecisionMatrix`、`Compare`、`Chart` → Markdown 表格；`Checklist` → 任务列表；`Flow`、`Timeline`、`KeyTakeaways` 等 → 有序/无序列表。
+  - 未知或复杂组件去掉标签，保留 `title` 和文本内容；不执行任何 JSX/JS/ESM。
+- **源码模式**：显示并可直接编辑原始 `.mdx` 文件，保存行为同普通文本文件。
+- **Chrome 页面**：点右上角 Dense Explain 按钮（或命令）时，普通 `.mdx` 会按真实 MDX 直接编译，保留完整 Dense Explain 组件；只有含顶层 `import` / `export` 的 `.mdx` 才回退为普通 Markdown 直转。Obsidian 内的阅读模式只是简化阅读视图，完整组件效果以 Chrome 页面为准。
+
 ## 它怎么工作
 
 ```
-笔记.md ──► Obsidian 方言改写 ──► scroll MDX ──► MDX function body ──► HTML
-             双链/嵌入/附件         src/model/    @mdx-js/mdx           复用预构建 runtime
+笔记.md / 笔记.mdx ──► Obsidian 方言改写 ──► scroll MDX ──► MDX function body ──► HTML
+                      双链/嵌入/附件         src/model/    @mdx-js/mdx           复用预构建 runtime
 ```
 
 和 CLI 的区别只有一处：CLI 为每篇文档跑一次 Vite（1.4–4.2s，把 React 运行时重新打一遍），插件只编译文档本身（约 20–50ms），运行时来自 `packages/runtime` 的预构建产物：
@@ -38,7 +51,7 @@
 └── runtime/{lite,mermaid,math,full}/…
 ```
 
-打开页面时插件默认在 `127.0.0.1` 启动一个只读静态服务（每个输出目录一个、端口随机、只监听回环地址、插件卸载即关闭），再把页面以 `http://127.0.0.1:<port>/...` 交给 Chrome：这样 Gemini 侧栏可以像普通网页一样读取页面上下文，跨页相对链接和附件也在同一服务下工作。关闭设置里的「通过本地服务打开」即可改回 `file://`（整个输出目录自包含，挪走或用其他静态服务也能打开）。要往外发：**导出单文件 HTML**（入口页 + 内联运行时和图片，跨页链接不可用）或**打包导出**（zip：入口页 + 跟随页 + 附件 + 运行时，链接可用）。
+打开页面时插件默认在 `127.0.0.1` 启动一个只读静态服务（每个输出目录一个、端口随机、只监听回环地址、插件卸载即关闭），再把页面以 `http://127.0.0.1:<port>/...` 交给 Chrome：这样 Gemini 侧栏可以像普通网页一样读取页面上下文，跨页相对链接和附件也在同一服务下工作。设置里的「打开 HTML 的浏览器」可选 **Chrome（自动查找，默认）**、**系统默认浏览器**或**自定义可执行文件**；生成后的 HTML 不占用 Obsidian 标签页，直接用选定的浏览器打开。关闭设置里的「通过本地服务打开」即可改回 `file://`（整个输出目录自包含，挪走或用其他静态服务也能打开）。要往外发：**导出单文件 HTML**（入口页 + 内联运行时和图片，跨页链接不可用）或**打包导出**（zip：入口页 + 跟随页 + 附件 + 运行时，链接可用）。
 
 ## 外观与系统主题
 
@@ -100,7 +113,7 @@ node --import ./test/register.mjs --test test/    # 在 packages/obsidian 下
 - 默认通过 `127.0.0.1` 只读静态服务打开页面（兼容 Gemini 侧栏读取页面上下文）；仍可在设置里切回 `file://`。插件只在加载期间维持该服务，不会暴露到局域网。
 - 笔记正文嵌入（transclusion）不做；章节结构会冲突。
 - `==高亮==`、`#tag` 仍按原文保真输出，不做组件化；callout 的折叠标记 `[!tip]-`/`[!tip]+` 不保留，按展开的 `<Callout>` 渲染。
-- 插件只做 `.md` 直转，原始 HTML 与 MDX 组件会被当作 HTML 剥除；`<Cite>` / `<References>` 文献引用组件需把笔记作为 `.mdx` 交给 CLI 编译。`.md` 内可用的替代是 GFM 脚注 `[^1]`（运行环境自检会对 `<Cite>` / `<References>` 给出提示）。
+- 插件不执行 `.mdx` 的 `import` / `export` / JSX 表达式；含顶层 `import` / `export` 的 `.mdx` 在生成 Chrome 页面时回退为普通 Markdown 直转。Obsidian 阅读视图中的组件只做上述 Markdown 元素简化映射，不是完整 React 组件渲染；`.md` 内的原始 HTML 与 MDX 组件会被当作 HTML 剥除。需要完整自定义组件时用不含 ESM import 的 `.mdx` 的 Chrome 页面或 CLI；`.md` 内可用的替代是 GFM 脚注 `[^1]`（自检会对 `<Cite>` / `<References>` 给出提示）。
 
 ## 首次使用
 

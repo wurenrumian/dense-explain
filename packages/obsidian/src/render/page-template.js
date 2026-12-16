@@ -29,7 +29,7 @@ const APPEARANCE_KEY = 'dense_explain_obsidian_appearance';
  * that must invalidate pages that are otherwise unchanged. The fingerprint in
  * `build/page-meta.js` includes it.
  */
-export const PAGE_TEMPLATE_VERSION = 4;
+export const PAGE_TEMPLATE_VERSION = 5;
 
 /**
  * Obsidian pages keep a single reading column. Tables that the Markdown

@@ -55,6 +55,148 @@ export class Notice {
   hide() {}
 }
 
+class FakeClassList {
+  constructor() {
+    this.set = new Set();
+  }
+
+  add(...names) {
+    for (const name of names) this.set.add(name);
+  }
+
+  remove(...names) {
+    for (const name of names) this.set.delete(name);
+  }
+
+  toggle(name, force) {
+    const next = force === undefined ? !this.set.has(name) : Boolean(force);
+    if (next) this.set.add(name);
+    else this.set.delete(name);
+    return next;
+  }
+
+  contains(name) {
+    return this.set.has(name);
+  }
+}
+
+/** Tiny DOM element fake for testing custom views without Electron. */
+export class FakeElement {
+  constructor(tag = 'div') {
+    this.tagName = tag;
+    this.children = [];
+    this.attrs = {};
+    this.listeners = {};
+    this.classList = new FakeClassList();
+    this.textContent = '';
+    this.value = '';
+    this.rendered = null;
+    this.sourcePath = '';
+  }
+
+  empty() {
+    this.children = [];
+  }
+
+  addClass(...names) {
+    this.classList.add(...names);
+  }
+
+  setAttr(name, value) {
+    this.attrs[name] = value;
+  }
+
+  _create(tag, options = {}) {
+    if (typeof options === 'string') options = { cls: options };
+    const el = new FakeElement(tag);
+    if (options.cls) el.classList.add(...String(options.cls).split(/\s+/).filter(Boolean));
+    if (options.text != null) el.textContent = String(options.text);
+    if (options.attr) Object.assign(el.attrs, options.attr);
+    if (options.value !== undefined) el.value = options.value;
+    this.children.push(el);
+    return el;
+  }
+
+  createDiv(options) {
+    return this._create('div', options);
+  }
+
+  createSpan(options) {
+    return this._create('span', options);
+  }
+
+  createEl(tag, options) {
+    return this._create(tag, options);
+  }
+
+  addEventListener(type, callback) {
+    (this.listeners[type] ||= []).push(callback);
+  }
+
+  trigger(type, event = {}) {
+    for (const callback of this.listeners[type] || []) callback(event);
+  }
+
+  click() {
+    this.trigger('click');
+  }
+}
+
+/** View base with the pieces MdxFileView and its header action use. */
+export class TextFileView {
+  constructor(leaf) {
+    this.leaf = leaf;
+    this.app = leaf?.app ?? null;
+    this.file = leaf?.file ?? null;
+    this.data = '';
+    this.contentEl = new FakeElement('div');
+    this.actions = [];
+    this.removed = [];
+    this.saved = 0;
+  }
+
+  getViewType() {
+    return 'text-file-view';
+  }
+
+  getDisplayText() {
+    return this.file?.basename ?? '';
+  }
+
+  getIcon() {
+    return 'file';
+  }
+
+  addAction(icon, title, callback) {
+    const action = { icon, title, callback };
+    action.remove = () => {
+      this.removed.push(action);
+      this.actions = this.actions.filter(item => item !== action);
+    };
+    this.actions.push(action);
+    return action;
+  }
+
+  requestSave() {
+    this.saved += 1;
+  }
+
+  getViewData() {
+    return this.data;
+  }
+
+  setViewData() {}
+
+  clear() {}
+}
+
+export class MarkdownRenderer {
+  static async render(app, markdown, el, sourcePath, _component) {
+    el.rendered = markdown;
+    el.sourcePath = sourcePath;
+  }
+}
+
 /** Records everything a plugin registers, for the glue-layer smoke test. */
 export class Plugin {
   constructor(app, manifest) {
@@ -65,7 +207,17 @@ export class Plugin {
     this.settingTabs = [];
     this.events = [];
     this.cleanups = [];
+    this.registeredExtensions = [];
+    this.registeredViews = [];
     this._data = null;
+  }
+
+  registerExtensions(extensions, viewType) {
+    this.registeredExtensions.push({ extensions, viewType });
+  }
+
+  registerView(type, creator) {
+    this.registeredViews.push({ type, creator });
   }
 
   addCommand(command) {

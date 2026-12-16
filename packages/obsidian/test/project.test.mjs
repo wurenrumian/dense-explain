@@ -52,14 +52,14 @@ async function makeVault(files, options = {}) {
         const wanted = linkpath.toLowerCase();
         const keys = [...abstract.keys()];
         const exact = keys.find(
-          p => p.replace(/\.md$/i, '').toLowerCase() === wanted || p.toLowerCase() === wanted
+          p => p.replace(/\.mdx?$/i, '').toLowerCase() === wanted || p.toLowerCase() === wanted
         );
         if (exact) return abstract.get(exact);
         const sourceDir = path.posix.dirname(sourcePath);
         const relative = keys.find(p => p.toLowerCase() === `${sourceDir}/${wanted}`.toLowerCase());
         if (relative) return abstract.get(relative);
         const byName = keys.find(
-          p => p.replace(/\.md$/i, '').split('/').pop().toLowerCase() === wanted
+          p => p.replace(/\.mdx?$/i, '').split('/').pop().toLowerCase() === wanted
         );
         return byName ? abstract.get(byName) : null;
       }
@@ -91,6 +91,64 @@ async function build(files, options = {}) {
   const read = name => fs.readFile(path.join(outDir, name), 'utf8');
   return { vault, outDir, result, read, code: async name => codeOf(await read(name)) };
 }
+
+test('mdx notes convert as Markdown and link to other mdx notes', async () => {
+  const { result, code, read, outDir } = await build({
+    'A.mdx':
+      "# A\n\nimport { Chart } from './Chart'\n\nexport const meta = { title: 'demo' }\n\n正文 **重点**。\n\n[[B]] 和 [C](C.mdx)\n",
+    'B.mdx': '# B\n',
+    'C.mdx': '# C\n'
+  }, { entry: 'A.mdx' });
+  assert.equal(path.basename(result.entryPath), 'A.html');
+  const html = await read('A.html');
+  assert.match(html, /<meta name="dense-explain-source" content="A\.mdx">/);
+  const compiled = await code('A.html');
+  assert.match(compiled, /href: "B\.html"/);
+  assert.match(compiled, /href: "C\.html"/);
+  assert.match(compiled, /重点/);
+  await fs.stat(path.join(outDir, 'B.html'));
+  await fs.stat(path.join(outDir, 'C.html'));
+});
+
+test('mdx documents compile as MDX so components survive the generated Chrome page', async () => {
+  const source = [
+    '<ScrollDocument>',
+    '  <ScrollHeader title="完整 MDX 页面">简介文字</ScrollHeader>',
+    '  <ScrollSection title="第一节">',
+    '    <Callout type="info" title="提示">保留这段内容</Callout>',
+    '    <ScrollProse>正文 **加粗**。</ScrollProse>',
+    '  </ScrollSection>',
+    '</ScrollDocument>'
+  ].join('\n');
+  const { result, code, read } = await build({ 'Doc.mdx': source }, { entry: 'Doc.mdx' });
+  const compiled = await code('Doc.html');
+  assert.match(compiled, /ScrollDocument/);
+  assert.match(compiled, /ScrollHeader/);
+  assert.match(compiled, /Callout/);
+  assert.match(compiled, /保留这段内容/);
+  assert.equal(result.pages[0].title, '完整 MDX 页面');
+  assert.equal(result.pages[0].skipped, undefined);
+  assert.match(await read('Doc.html'), /<meta name="dense-explain-source" content="Doc\.mdx">/);
+});
+
+test('mdx pages with import/export lines fall back to plain Markdown', async () => {
+  const { result, code } = await build(
+    { 'Plain.mdx': "# 标题\n\nimport { Chart } from './Chart'\n\n正文 **重点**。\n" },
+    { entry: 'Plain.mdx' }
+  );
+  const compiled = await code('Plain.html');
+  assert.match(compiled, /重点/);
+  assert.match(compiled, /import/);
+  assert.equal(result.pages[0].title, '标题');
+});
+
+test('shallow mdx builds still fall back to obsidian links for other mdx notes', async () => {
+  const { code } = await build(
+    { 'A.mdx': '# A\n\n[[B.mdx]]\n', 'B.mdx': '# B\n' },
+    { entry: 'A.mdx', settings: { depth: 0 } }
+  );
+  assert.match(await code('A.html'), /obsidian:\/\/open\?vault=test-vault&file=B\.mdx/);
+});
 
 test('wikilinks become page links and follow one hop by default', async () => {
   const { result, code, outDir } = await build({
