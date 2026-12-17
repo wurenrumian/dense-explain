@@ -8,6 +8,10 @@ import { runDiagnostics } from '../src/diagnostics.js';
 import { MdxFileView, MDX_VIEW_TYPE } from '../src/mdx/view.js';
 import { MarkdownView, TFile } from 'obsidian';
 
+// Use a Windows-style path only where that is a valid absolute path; on POSIX
+// `path.resolve` would prefix it with the working directory.
+const VAULT_ROOT = process.platform === 'win32' ? 'C:/vault' : '/vault';
+
 /**
  * Glue-layer smoke test: `onload` is where Obsidian API mistakes cost the most
  * (a renamed method leaves the plugin half-loaded and the user sees nothing).
@@ -36,7 +40,7 @@ function makeApp({ leaves = [], activeFile = null } = {}) {
     workspace,
     vault: {
       configDir: '.obsidian',
-      adapter: { getFullPath: p => `C:/vault/${p}` },
+      adapter: { getFullPath: p => `${VAULT_ROOT}/${p}` },
       getName: () => 'test'
     }
   };
@@ -104,14 +108,17 @@ test('pluginDir resolves through the manifest and the adapter', async () => {
   });
   await plugin.onload();
 
-  assert.equal(plugin.pluginDir().replace(/\\/g, '/'), 'C:/vault/.obsidian/plugins/dense-explain');
+  assert.equal(
+    plugin.pluginDir().replace(/\\/g, '/'),
+    `${VAULT_ROOT}/.obsidian/plugins/dense-explain`
+  );
   assert.match(
     plugin.runtimeRoot().replace(/\\/g, '/'),
     /\.obsidian\/plugins\/dense-explain\/runtime$/
   );
-  assert.equal(plugin.outputDir().replace(/\\/g, '/'), 'C:/vault/.dense-explain');
+  assert.equal(plugin.outputDir().replace(/\\/g, '/'), `${VAULT_ROOT}/.dense-explain`);
   plugin.settings.outputDir = 'out/pages';
-  assert.equal(plugin.outputDir().replace(/\\/g, '/'), 'C:/vault/out/pages');
+  assert.equal(plugin.outputDir().replace(/\\/g, '/'), `${VAULT_ROOT}/out/pages`);
 });
 
 test('open notes get a header button next to the view toggle', async () => {
