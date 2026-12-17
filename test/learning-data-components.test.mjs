@@ -53,6 +53,26 @@ test('data table renders headers, rows and caption', async () => {
   assert.match(html, /data-table-caption/);
 });
 
+test('data table renders children tables in the same scroll wrapper', async () => {
+  const React = await import('react');
+  const { DataTable } = await import('../src/components/index.js');
+  const html = await render(
+    React.createElement(
+      DataTable,
+      { caption: '原表' },
+      React.createElement(
+        'table',
+        null,
+        React.createElement('tr', null, React.createElement('th', null, '列'))
+      )
+    )
+  );
+  assert.match(html, /semantic-data-table/);
+  assert.match(html, /data-table-scroll data-table-rich/);
+  assert.match(html, /<table><tr><th>列<\/th><\/tr><\/table>/);
+  assert.match(html, /data-table-caption/);
+});
+
 test('state machine renders states and transitions', async () => {
   const React = await import('react');
   const { StateMachine } = await import('../src/components/index.js');

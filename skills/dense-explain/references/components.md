@@ -129,6 +129,7 @@
 
 - **布尔值：** 优先使用裸 prop 或 `{true}` / `{false}`。诸如 `toc="false"` 和 `showValues="false"` 的运行时布尔值为真。资源插件也接受带引号的 `inline="false"`，但为保持一致，请使用 `inline={false}`。
 - **`Callout` 使用 `type`，而 `Insight` 和 `Quiz` 使用 `tone`。** 两者都接受 `info` / `success` / `warn` / `danger`；其他值会回退为 `info`。
+- **`DataTable` 手写时直接用组件，不写裸 GFM 管道表。** 常规 `headers={[...]}` 与 `rows={[[...], ...]}` 接收字符串（单元格按纯文本渲染）；需要行内代码、链接、强调混排时，把 GFM 表格放进 `<DataTable title caption>…</DataTable>` 的 children。编译器会把 `.mdx` 里残留的裸表兜底包成这种 children 形式并把所在 `ScrollSection` 设为 `wide`（已有 `wide` 不覆盖），但不会补 `title`/`caption`。同一组维度比较候选用 `Compare`，带判据/权重的表格用 `DecisionMatrix`；宽表所在 `ScrollSection` 加 `wide`。
 - **`Compare` 的行标签只放在第一项：** `items={[{label, rows: ['行一','行二'], values: ['…','…']}]}`。`label` 是列标题，`rows` 从 `items[0]` 读取并由所有列共享，每项的 `values[i]` 填充第 `i` 行。缺失的单元格渲染为 `-`；`0`、`false` 和空字符串会保留。若改用自由形式的并排块，请使用 children（例如 `Columns` + `Split`）。
 - **`Flow`** 接收字符串或 `{title?, label?, description?}` 对象。**`Timeline`** 接收 `{label?, time?, content?, desc?}`：`label` 是主要文本，两者都存在时 `time` 显示在其旁，`desc` 是 `content` 的旧版回退字段。
 - **`FrameworkModel` / `PyramidModel` / `FunnelModel`：** `elements={[{title?, label?, name?, description?}]}`、`levels={[{title?, label?, description?}]}` 和 `steps={[{title?, label?, description?}]}`。`FrameworkModel type` 表示模型类型；目前只有 `stages` 会添加箭头布局。`cycle` 是语义标签，不是圆形布局。

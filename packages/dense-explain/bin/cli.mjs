@@ -540,6 +540,7 @@ async function buildOne(job) {
   await mkdir(path.dirname(output), { recursive: true });
   await mkdir(scratch, { recursive: true });
   const define = { __ATLAS_FEATURES__: JSON.stringify(features) };
+  define.__ATLAS_PLAIN__ = plain ? 'true' : 'false';
   // 'false' is the default (link); only --inline-assets sets 'true'.
   define.__ATLAS_INLINE_ASSETS__ = inline ? 'true' : 'false';
   if (title) define.__ATLAS_PAGE_TITLE__ = JSON.stringify(title);

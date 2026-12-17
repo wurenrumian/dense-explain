@@ -405,6 +405,49 @@ test('compile errors are mapped back to the note line', async () => {
   );
 });
 
+test('mdx Figure and image sources copy vault attachments next to the page', async () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const other = Buffer.from('89504e470d0a1a0a0000000d', 'hex');
+  const { code, result, outDir } = await build(
+    {
+      'explainers/gpu/landscape.mdx': [
+        '<ScrollDocument>',
+        '  <ScrollHeader title="图集">简介</ScrollHeader>',
+        '  <ScrollSection title="一节">',
+        '    <Figure id="fig1" src="./assets/fig1.png" alt="图一" />',
+        '    <Figure id="fig2" src="assets/fig1.png" alt="图二" />',
+        '    <Figure id="fig3" src={"../shared/other.png"} alt="图三" />',
+        '    <img src="./assets/fig1.png" alt="裸标签" />',
+        '    ![正文里的图](./assets/fig1.png)',
+        '    <Figure id="remote" src="https://example.com/x.png" alt="远端" />',
+        '    <Figure id="missing" src="./assets/missing.png" alt="缺图" />',
+        '    ```md',
+        '    <Figure src="./assets/fig1.png" />',
+        '    ```',
+        '  </ScrollSection>',
+        '</ScrollDocument>'
+      ].join('\n'),
+      'explainers/gpu/assets/fig1.png': png,
+      'explainers/shared/other.png': other
+    },
+    { entry: 'explainers/gpu/landscape.mdx', settings: { depth: 0 } }
+  );
+  const compiled = await code('explainers--gpu--landscape.html');
+  // Three Figures, the bare <img> and the Markdown image all point at copies.
+  assert.equal((compiled.match(/src: "_assets\/[0-9a-f]{16}\.png"/g) || []).length, 5);
+  assert.doesNotMatch(compiled, /src: "\.\.\/shared\/other\.png"/);
+  assert.doesNotMatch(compiled, /src: "\.\/assets\/fig1\.png"/);
+  // Remote and missing sources stay as written; the code sample is untouched.
+  assert.match(compiled, /src: "https:\/\/example\.com\/x\.png"/);
+  assert.match(compiled, /src: "\.\/assets\/missing\.png"/);
+  assert.match(compiled, /children: "<Figure src=\\?"\.\/assets\/fig1\.png/);
+  assert.equal(result.warnings.length, 0);
+  assert.equal((await fs.readdir(path.join(outDir, '_assets'))).length, 2);
+});
+
 test('export produces a zip with pages, assets and the runtime', async () => {
   const { outDir } = await build({
     'A.md': '# A\n\n![[pic.png]]\n\n[[B]]\n',

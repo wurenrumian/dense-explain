@@ -1013,6 +1013,7 @@ async function runPreview(argv) {
   if (skin) cliArgs.push('--skin', skin);
   if (style) cliArgs.push('--style', style);
   if (options.defaultMode) cliArgs.push('--default-mode', options.defaultMode);
+  if (options.plain) cliArgs.push('--plain');
 
   const started = Date.now();
   let build;

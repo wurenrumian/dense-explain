@@ -6,6 +6,7 @@ import mdx from '@mdx-js/rollup';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import remarkGfm from 'remark-gfm';
 import { normalizeSkin, normalizeStyle } from './src/model/skins.js';
+import { remarkDataTables } from './src/model/remark-data-tables.js';
 import { optionalFeatures } from './src/build/optional-features.js';
 
 const MIME_TYPES = {
@@ -235,10 +236,28 @@ function pageTitle() {
   };
 }
 
+/**
+ * `--plain` skips structural upgrades. The MDX compiler's table wrapper is one
+ * of them, so it reads the flag through this shared state.
+ */
+function plainMode(state) {
+  return {
+    name: 'concept-atlas-plain-mode',
+    configResolved(config) {
+      state.plain =
+        resolveToken(config.define && config.define.__ATLAS_PLAIN__, value => value === 'true') ===
+        true;
+    }
+  };
+}
+
+const plainState = { plain: false };
+
 export default defineConfig({
   plugins: [
     katexWoff2Only(),
     inlineMdxAssets(),
+    plainMode(plainState),
     {
       enforce: 'pre',
       ...mdx({
@@ -246,7 +265,9 @@ export default defineConfig({
         // GitHub-flavored Markdown (tables, task lists, strikethrough,
         // autolink literals, footnotes): plain .md documents converted by
         // the CLI rely on these extensions rendering instead of showing raw.
-        remarkPlugins: [remarkGfm]
+        // GFM tables are then wrapped in <DataTable> so hand-authored MDX
+        // tables keep their inline formatting as component children.
+        remarkPlugins: [remarkGfm, [remarkDataTables, { enabled: () => !plainState.plain }]]
       })
     },
     react(),

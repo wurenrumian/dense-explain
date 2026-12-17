@@ -685,7 +685,7 @@ export function DataTable({ title, caption, headers = [], rows = [], children })
           </table>
         </div>
       ) : (
-        children
+        <div className="data-table-scroll data-table-rich">{children}</div>
       )}
       {caption && <figcaption className="data-table-caption">{caption}</figcaption>}
     </figure>

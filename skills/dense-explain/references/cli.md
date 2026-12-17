@@ -98,6 +98,7 @@ npx dense-explain serve --stop
 
 - 映射：frontmatter 的 `title`/`summary`（或 `description`）与首个 H1 变成 `ScrollHeader` 标题，H2 变成 `ScrollSection`，H2 前正文放在章节外。首个 H1 之后再出现的 H1 降级为普通章节。无标题时用文件名。
 - 结构升级（`--plain` 关闭）：单元格为纯文本的 GFM 表格升级为 `DataTable` 且所在章节 `wide` 突破阅读柱；有序短列表（纯文本项）变 `Flow`；任务列表变 `Checklist`；扁平平行短列表变 `ScrollGrid` 双列卡片；引用块变 `Quote`；代码围栏变 `CodeBlock`、语言标记为 mermaid 的围栏变 `<Mermaid>`；独立图片段（alt 非空）变 `Figure`；同一 H2 下相邻短小节（H3）并排成双列网格。判据不满足就保真回落 `ScrollProse`，不改写主张、不猜语义。
+- 手写的 `.mdx` 不走结构直转：正文明用组件表达结构（表格 `DataTable`、比较 `Compare`、决策表 `DecisionMatrix`、步骤 `Flow`、清单 `Checklist`、引用 `Quote`、配图 `Figure`、代码 `CodeBlock`，细则见 `authoring.md` 与 `components.md`）。编译时残留的 GFM 表格会被兜底包进 `<DataTable>` children，并把所在 `ScrollSection` 设为 `wide`；`--plain` 关闭这项兜底。
 - 保真与清理：原文顺序与文字保留；围栏内代码与行内代码不动，围栏外花括号转义，HTML 注释删除，原始 HTML 标签全部剥除只留文字（自动链接保留为链接；`<img>` 标签与 `<key>` 这类占位符会被删除）。指向同目录 `.md` 的链接与引用定义改写为 `.html`。
 - 未支持：Setext 标题、行内 `$…$` 与块级 `$$…$$` 公式升级为 `<Math>`、原生 HTML 渲染。表格含链接/代码等格式时保留为 Markdown 表格，由 GFM 与正文排版渲染。
 - `--emit-mdx <file>` 只接受单个输入，把生成的 MDX 写到指定路径供检查或二次编辑；`.mdx` 输入则原样复制。

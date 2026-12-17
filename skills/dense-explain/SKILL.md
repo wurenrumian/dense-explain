@@ -22,7 +22,7 @@ description: 把主题、source document 或现成的 Markdown 文件整理成�
 1. **确定交付物。** 识别源材料、目标读者、输出路径，以及用户只需要 MDX 还是要编译后的 HTML。只有在选择不明确或会覆盖用户文件时才提问。
 2. **页面外壳固定为 scroll。** 如果已有 `.mdx` 文件，保留其结构，除非用户要求转换。输入是现成的 `.md` 文件且用户只想把它变成网页时，默认走 CLI 的结构化直转（见 `references/cli.md` 的 Markdown 直转一节），不要先通读原文再手写 MDX；只有需要重组论证、补关系或语义讲解时才按下方流程手写。若用户点名要 atlas 式概念图谱，说明该外壳已在 5.0 移除，改用章节 + `RelationMap`/`RelationPath` 组织关系。
 3. **写标签前先查 API。** 在 `references/components.md` 中搜索组件名，只读对应的 props 行；若涉及数组 prop，再搜索 `Shapes and traps` 下的同名条目。未知 prop 会被静默忽略，因此不要猜测。需要组合示例时，默认在 `references/scroll-guide.mdx` 中搜索该组件名，不要通读 guide；`ScrollToc` 是内部组件，`Image` 是 `Figure` 的别名。
-4. **起草语义化 MDX。** 需要时先从 `create` 开始，再应用下方写作约定。仅在需要文档转换、源材料映射或判断完成度时，读取 `references/authoring.md` 的对应章节；其他情况跳过。
+4. **起草语义化 MDX。** 需要时先从 `create` 开始，再应用下方写作约定。手写 `.mdx` 时自觉使用 Dense Explain 的语义组件，不要直接写裸 Markdown 表格、勾选清单、引用块或原始 HTML；只有普通叙述段落、短列表和从 `.md` 直转保真的块才留在 Markdown 里。仅在需要文档转换、源材料映射或判断完成度时，读取 `references/authoring.md` 的对应章节；其他情况跳过。
 5. **渲染前校验。**
    ```bash
    npx dense-explain validate <file>.mdx
@@ -53,6 +53,7 @@ description: 把主题、source document 或现成的 Markdown 文件整理成�
 
 ## 写作约定
 
+- **手写 MDX 时自觉使用语义组件，不写裸 Markdown 结构。** 表格用 `<DataTable>`（同一组维度比较方案用 `Compare`，带判据/权重的决策表用 `DecisionMatrix`，二维定位用 `MatrixModel`）；有序步骤用 `Flow` 或 `WorkedExample` + `Step`；勾选清单用 `Checklist`；引用用 `Quote`；代码用 `CodeBlock`，改动对比用 `CodeDiff`；配图用 `Figure`；提示和边界用 `Callout` / `Insight`；定义用 `Definition`。宽表或矩阵所在 `<ScrollSection>` 加 `wide`。编译器会把 `.mdx` 里残留的 GFM 表格兜底包进 `<DataTable>` 并把所在 `<ScrollSection>` 设为 `wide`，但不会补 `title`/`caption`，也不会替你选择比较类组件——不要依赖这层兜底。普通叙述段落、短列表和强调文本仍用 Markdown，不要为“上组件”把连续论证拆碎。
 - 每个重要概念使用主张式标题；在页眉（`ScrollHeader`）提供一句话摘要；正文必须增加新信息。合并空壳，而不是填充内容。
 - 密度意味着信息增益，不是配额。覆盖概念是什么、为什么/如何工作、证据或示例（如有）、边界或权衡（如相关）；读者的问题得到回答后就停止。
 - 机制类内容应包含 `Invariant` 或 `Evidence`；失效类内容应使用结构化的 `FailureMode`。

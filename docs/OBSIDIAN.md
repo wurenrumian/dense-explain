@@ -50,6 +50,8 @@ node scripts/install-plugin.mjs <vaultDir>        # 安装到 <vault>/.obsidian/
 Obsidian 阅读视图只是简化阅读，不是完整 React 组件渲染。点右上角 Dense Explain 按钮生成 Chrome 页面时：
 
 - 普通 `.mdx` 会按真实 MDX 直接编译，**完整保留 Dense Explain 组件**（`ScrollDocument`、`Callout`、`Mermaid`、`DataTable` 等）。
+- `.mdx` 里的 GFM Markdown 表格会自动包进 `<DataTable>`，与 `.md` 直转和手写的表格共用同一套外观，并把所在 `<ScrollSection>` 设为 `wide`（已有 `wide` 设置不覆盖）；单元格里的行内代码、粗体、链接等格式原样保留。已经是 `<DataTable>` / `<Compare>` / `<DecisionMatrix>` 的表格不会重复包装。
+- `.mdx` 里的本地图片（`<Figure src="./assets/图.png">`、`<img src=…>`、`![](…/图.png)`）会像 Obsidian 阅读视图一样相对笔记所在目录解析，复制进共享的 `_assets/<hash>.png` 后改写 `src`；远端 URL、找不到的文件与代码块里的示例保持原样。
 - 含顶层 `import` / `export` 的 `.mdx` 会回退为普通 Markdown 直转（不加载外部模块）。
 - 页面模板版本变更（例如当前 `PAGE_TEMPLATE_VERSION = 5`）会让旧的 `.mdx` 缓存页面自动重建。
 
@@ -81,7 +83,7 @@ node --import ./packages/obsidian/test/register.mjs --test "packages/obsidian/te
 npx eslint packages/obsidian/src packages/obsidian/test
 ```
 
-当前测试覆盖命令/菜单/头部按钮注册、Obsidian 方言与双链、公式/callout、输出目录迁移、本地只读服务、页面导出、自检、`.mdx` 阅读映射与自定义视图、Chrome 完整 MDX 编译等（58 条）。
+当前测试覆盖命令/菜单/头部按钮注册、Obsidian 方言与双链、公式/callout、输出目录迁移、本地只读服务、页面导出、自检、`.mdx` 阅读映射与自定义视图、Chrome 完整 MDX 编译、`.mdx` 图片附件与表格组件升级等（61 条）。
 
 ## 已知限制
 

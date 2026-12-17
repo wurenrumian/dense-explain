@@ -10,6 +10,7 @@
 import { compile } from '@mdx-js/mdx';
 import remarkGfm from 'remark-gfm';
 import { convertMarkdownToScroll } from '../../../../src/model/convert-markdown.js';
+import { remarkDataTables } from '../../../../src/model/remark-data-tables.js';
 import { analyzeMdxSource } from '../../../../src/model/validate-content.js';
 import { rewriteObsidianSyntax, stripObsidianComments } from './obsidian-syntax.js';
 import { renderPage } from './page-template.js';
@@ -67,7 +68,7 @@ export async function compileNote(markdown, options = {}) {
       await compile(mdx, {
         outputFormat: 'function-body',
         providerImportSource: null,
-        remarkPlugins: [remarkGfm]
+        remarkPlugins: options.plain ? [remarkGfm] : [remarkGfm, remarkDataTables]
       })
     );
   } catch (error) {
@@ -112,7 +113,7 @@ export async function compileMdxNote(source, _options = {}) {
       await compile(mdx, {
         outputFormat: 'function-body',
         providerImportSource: null,
-        remarkPlugins: [remarkGfm]
+        remarkPlugins: [remarkGfm, remarkDataTables]
       })
     );
   } catch (error) {

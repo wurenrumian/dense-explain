@@ -2,6 +2,27 @@
 
 仅在需要文档转换、源材料映射或判断草稿完成度时阅读本文；按章节标题搜索，不要通读。组件 API 见 `components.md`；本文规定结构、忠实度和停止条件。
 
+## 手写 MDX 默认使用语义组件
+
+`.mdx` 不是普通 Markdown 文件：凡是 Dense Explain 有对应表达的结构，直接用组件，不要先写 GFM 管道表、裸引用或围栏再指望渲染器替你升格。
+
+| 内容 | 手写 `.mdx` 的写法 |
+| --- | --- |
+| 数据表、对照表 | `<DataTable title caption headers={[...]} rows={[[...]]} />`；需要保留行内代码/链接/强调混排时，用 `<DataTable title caption>…GFM 表格…</DataTable>` 的 children 形式 |
+| 多方案按同一组维度比较 | `<Compare items={[...]} />` |
+| 带判据或权重的决策表 | `<DecisionMatrix headers={[...]} rows={[...]} />` |
+| 二维定位 | `<MatrixModel ... />` |
+| 有序过程 | `<Flow steps={[...]} />` 或 `<WorkedExample>` + `<Step>` |
+| 勾选清单 | `<Checklist items={[...]} />` |
+| 引用、提示与边界 | 引用用 `<Quote>`；提示/判断用 `<Callout>` / `<Insight>` |
+| 代码与命令 | `<CodeBlock language title code />`；改动前后对比用 `<CodeDiff>` |
+| 配图 | `<Figure id src alt caption />`；跨章节引用再加 `<FigureRef id />` |
+| 术语定义 | `<Definition>` / `<Term>` |
+
+- 宽表、矩阵或并排对比所在章节，给 `<ScrollSection>` 加 `wide`，让它突破 880px 阅读柱。
+- 编译管线会把 `.mdx` 里残留的 GFM 表格兜底包进 `<DataTable>`（保留单元格行内格式，并把所在 `<ScrollSection>` 设为 `wide`），但不会自动补 `title`/`caption`，也不会替你判断该用 `Compare` 还是 `DecisionMatrix`；不要依赖这层兜底。
+- 普通叙述段落、短列表和强调文本仍用 Markdown 写在章节或 `ScrollProse` 里；不要为了“用组件”把连续论证拆成零散卡片。
+
 ## 页面外壳固定为 scroll
 
 - 页面外壳固定为 `scroll`，适合教程、报告、操作流程、长篇解释与顺序论证；探索关系时用章节组织正文，再以 `RelationMap` / `RelationPath` / `<Mermaid>` 表达关系。

@@ -661,8 +661,19 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
 /* -- Data table: neutral tabular form, edge-to-edge inside its frame. -- */
 .semantic-data-table { margin: 14px 0; }
 .data-table-scroll { overflow-x: auto; }
-.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.data-table th {
+/* `headers`/`rows` render their own table; a table written as MDX children
+   keeps its inline formatting and is styled through the same rules. */
+.semantic-data-table .data-table,
+.semantic-data-table .data-table-rich table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  overflow: visible;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.semantic-data-table .data-table th,
+.semantic-data-table .data-table-rich th {
   padding: 10px 14px;
   border-bottom: 1px solid var(--border-medium);
   background: var(--bg-subtle);
@@ -671,13 +682,15 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
   font-weight: 700;
   text-align: left;
 }
-.data-table td {
+.semantic-data-table .data-table td,
+.semantic-data-table .data-table-rich td {
   padding: 10px 14px;
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   font-variant-numeric: var(--numeric-variant);
 }
-.data-table tr:last-child td { border-bottom: 0; }
+.semantic-data-table .data-table tr:last-child td,
+.semantic-data-table .data-table-rich tr:last-child td { border-bottom: 0; }
 .data-table-caption { margin-top: 8px; color: var(--text-muted); font-size: 12px; }
 
 /* -- State machine: states as nodes, transitions as a readable edge list. -- */

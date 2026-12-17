@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 // callouts and math are checked at the DOM level, not just as compiled JS.
 register('../../../test/support/jsx-css-hook.mjs', import.meta.url);
 
-import { compileNote, neutralizeMdxModuleLines } from '../src/render/pipeline.js';
+import { compileNote, compileMdxNote, neutralizeMdxModuleLines } from '../src/render/pipeline.js';
 import { stripObsidianComments } from '../src/render/obsidian-syntax.js';
 
 const React = await import('react');
@@ -16,11 +16,56 @@ const Components = await import('../../../src/components/index.js');
 
 const Body = Object.getPrototypeOf(async function () {}).constructor;
 
-async function renderMarkdown(markdown) {
-  const compiled = await compileNote(markdown);
+async function renderCompiled(compiled) {
   const module = await new Body(compiled.code)(jsxRuntime);
   return renderToStaticMarkup(React.createElement(module.default, { components: Components }));
 }
+
+async function renderMarkdown(markdown, options) {
+  return renderCompiled(await compileNote(markdown, options));
+}
+
+test('MDX tables compile as DataTable children with inline formatting intact', async () => {
+  const html = await renderCompiled(
+    await compileMdxNote(
+      [
+        '<ScrollDocument>',
+        '<ScrollSection title="分型">',
+        '',
+        '| 类型 | API | 例子 |',
+        '|---|---|---|',
+        '| Host Native | Host | `cudaMemcpy` 等 |',
+        '',
+        '</ScrollSection>',
+        '</ScrollDocument>'
+      ].join('\n')
+    )
+  );
+  assert.match(html, /semantic-data-table/);
+  assert.match(html, /continuous-section-wide/);
+  assert.match(html, /data-table-rich/);
+  assert.match(html, /<table>/);
+  assert.match(html, /<code>cudaMemcpy<\/code> 等/);
+});
+
+test('formatted Markdown tables also become DataTable, except under --plain', async () => {
+  const markdown = [
+    '## 链接表',
+    '',
+    '| 名 | 站点 |',
+    '| --- | --- |',
+    '| 甲 | [官网](https://example.com) |',
+    ''
+  ].join('\n');
+  const upgraded = await renderMarkdown(markdown);
+  assert.match(upgraded, /semantic-data-table/);
+  assert.match(upgraded, /continuous-section-wide/);
+  assert.match(upgraded, /data-table-rich/);
+  assert.match(upgraded, /<a href="https:\/\/example\.com">官网<\/a>/);
+  const plain = await renderMarkdown(markdown, { plain: true });
+  assert.doesNotMatch(plain, /semantic-data-table/);
+  assert.match(plain, /<table>/);
+});
 
 test('callouts render as Callout and quote callouts render as Quote', async () => {
   const html = await renderMarkdown(

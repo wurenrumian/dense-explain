@@ -12,6 +12,8 @@ Dense Explain 用语义化 MDX 描述知识结构、证据和关系，再把它�
 
 现成的 Markdown 文档不必先手写成 MDX：CLI 的结构化直转（见 [`USAGE.md`](./USAGE.md)）会按标题与块形状生成 `scroll` 页面，形状不确定的块保真回落正文。
 
+手写 `.mdx` 时请自觉使用 Dense Explain 语义组件，而不是裸 Markdown 结构：表格用 `<DataTable>`（同一组维度比较方案用 `Compare`，带判据/权重用 `DecisionMatrix`，二维定位用 `MatrixModel`），有序步骤用 `Flow`，勾选清单用 `Checklist`，引用用 `Quote`，代码用 `CodeBlock`，配图用 `Figure`；宽表所在 `<ScrollSection>` 加 `wide`。编译器会把残留的 GFM 表格兜底包进 `DataTable` 并把所在 `<ScrollSection>` 设为 `wide`，但不会补 `title`/`caption` 或替你选择组件。普通叙述段落与短列表仍用 Markdown。
+
 ## 2. Scroll：连续阅读
 
 Scroll 用章节组织阅读顺序，共享组件直接放在章节中。

@@ -25,6 +25,7 @@ import {
 } from '../render/obsidian-syntax.js';
 import { maskCode } from '../render/code-mask.js';
 import { rewriteStandardMarkdownLinks } from '../render/markdown-links.js';
+import { rewriteMdxAssetSources } from '../render/mdx-assets.js';
 import { slugForVaultPath, toVaultPath } from './slug.js';
 import { pageFingerprint, readFingerprint } from './page-meta.js';
 import { writeIndexPage } from './index-page.js';
@@ -341,6 +342,39 @@ async function prepareMarkdown(markdown, ctx) {
   let seq = 0;
 
   const sourceKey = toVaultPath(ctx.sourcePath).toLowerCase();
+
+  /**
+   * Vault paths a relative destination can mean, most specific first:
+   * resolved against the note's folder (`./`, `../`), then as written (for
+   * vault-root paths and Obsidian's shortest-path lookups).
+   */
+  const vaultCandidates = (raw, sourcePath) => {
+    const value = String(raw).replace(/\\/g, '/');
+    let decoded = value;
+    try {
+      decoded = decodeURI(value);
+    } catch {
+      // Keep the raw path when it is not valid percent-encoding.
+    }
+    const base = path.posix.dirname(String(sourcePath).replace(/\\/g, '/'));
+    const candidates = [];
+    if (decoded.startsWith('/')) {
+      candidates.push(decoded.replace(/^\/+/, ''));
+    } else {
+      candidates.push(path.posix.normalize(path.posix.join(base, decoded)));
+    }
+    candidates.push(decoded.replace(/^\/+/, ''));
+    return [...new Set(candidates.filter(Boolean))];
+  };
+
+  const resolveVaultFile = (raw, sourcePath) => {
+    for (const candidate of vaultCandidates(raw, sourcePath)) {
+      const file = resolveFile(ctx.app, candidate, sourcePath);
+      if (file) return file;
+    }
+    return null;
+  };
+
   const pageHref = file => `${encodeURI(slugForVaultPath(file.path))}.html`;
   /** True when the target page is on disk (already generated in an earlier run). */
   const hasPage = file => ctx.existingPages.has(slugForVaultPath(file.path));
@@ -427,7 +461,7 @@ async function prepareMarkdown(markdown, ctx) {
     }
     const destination = parseDestination(raw);
     if (!destination.pathPart) return null;
-    const target = resolveFile(ctx.app, destination.pathPart, ctx.sourcePath);
+    const target = resolveVaultFile(destination.pathPart, ctx.sourcePath);
     if (!target) return null;
     if (isNote(target)) return linkHrefForFile(target, destination.subpath);
     if (!ATTACHMENT.test(target.name)) return null;
@@ -455,6 +489,19 @@ async function prepareMarkdown(markdown, ctx) {
       : alt;
     out = out.replace(item.token, () => markup);
   }
+
+  // JSX components (`<Figure src="./assets/…">`, `<img src=…>`) bypass the
+  // Markdown link passes above, but Obsidian's reading view still resolves
+  // their paths against the note. Copy those images into `_assets/` too so
+  // the generated page shows the same figures.
+  out = await rewriteMdxAssetSources(out, {
+    resolve: async raw => {
+      if (!raw || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(raw)) return null;
+      const target = resolveVaultFile(raw, ctx.sourcePath);
+      if (!target || isNote(target) || !ATTACHMENT.test(target.name)) return null;
+      return ctx.assetUrl(target);
+    }
+  });
 
   return stripBlockIds(out);
 }
