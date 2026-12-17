@@ -59,7 +59,12 @@ async function makeVault(files, options = {}) {
         const relative = keys.find(p => p.toLowerCase() === `${sourceDir}/${wanted}`.toLowerCase());
         if (relative) return abstract.get(relative);
         const byName = keys.find(
-          p => p.replace(/\.mdx?$/i, '').split('/').pop().toLowerCase() === wanted
+          p =>
+            p
+              .replace(/\.mdx?$/i, '')
+              .split('/')
+              .pop()
+              .toLowerCase() === wanted
         );
         return byName ? abstract.get(byName) : null;
       }
@@ -93,12 +98,15 @@ async function build(files, options = {}) {
 }
 
 test('mdx notes convert as Markdown and link to other mdx notes', async () => {
-  const { result, code, read, outDir } = await build({
-    'A.mdx':
-      "# A\n\nimport { Chart } from './Chart'\n\nexport const meta = { title: 'demo' }\n\n正文 **重点**。\n\n[[B]] 和 [C](C.mdx)\n",
-    'B.mdx': '# B\n',
-    'C.mdx': '# C\n'
-  }, { entry: 'A.mdx' });
+  const { result, code, read, outDir } = await build(
+    {
+      'A.mdx':
+        "# A\n\nimport { Chart } from './Chart'\n\nexport const meta = { title: 'demo' }\n\n正文 **重点**。\n\n[[B]] 和 [C](C.mdx)\n",
+      'B.mdx': '# B\n',
+      'C.mdx': '# C\n'
+    },
+    { entry: 'A.mdx' }
+  );
   assert.equal(path.basename(result.entryPath), 'A.html');
   const html = await read('A.html');
   assert.match(html, /<meta name="dense-explain-source" content="A\.mdx">/);
@@ -160,7 +168,8 @@ test('wikilinks become page links and follow one hop by default', async () => {
   assert.match(compiled, /children: "别名"/);
   assert.match(compiled, /href: "B\.html#核心机制"/);
   assert.equal(result.pages.length, 2);
-  assert.ok(await fs.stat(path.join(outDir, 'runtime/lite/runtime.js')));
+  assert.ok(await fs.stat(path.join(outDir, 'runtime/core.js')));
+  assert.ok(await fs.stat(path.join(outDir, 'runtime/core.css')));
 });
 
 test('depth 0 links out to Obsidian instead of a page that is never built', async () => {
@@ -211,8 +220,11 @@ test('mermaid notes pick the Pele runtime and get their own copy', async () => {
   const { read, outDir } = await build({
     'A.md': '# A\n\n```mermaid\nflowchart LR\n  X --> Y\n```\n'
   });
-  assert.match(await read('A.html'), /runtime\/mermaid\/runtime\.js/);
-  assert.ok(await fs.stat(path.join(outDir, 'runtime/mermaid/runtime.js')));
+  const html = await read('A.html');
+  assert.match(html, /runtime\/pele\.js/);
+  assert.match(html, /runtime\/core\.js/);
+  assert.ok(await fs.stat(path.join(outDir, 'runtime/pele.js')));
+  assert.ok(await fs.stat(path.join(outDir, 'runtime/core.js')));
 });
 
 test('pages keep their own appearance key and expose the mode menu', async () => {
@@ -220,8 +232,8 @@ test('pages keep their own appearance key and expose the mode menu', async () =>
   const html = await read('A.html');
   assert.match(html, /dense_explain_obsidian_appearance/);
   assert.doesNotMatch(html, /concept_atlas_appearance/);
-  assert.match(html, /showModeOptions: true/);
-  assert.match(html, /defaultMode: "system"/);
+  assert.match(html, /"showModeOptions":true/);
+  assert.match(html, /"defaultMode":"system"/);
 });
 
 test('wide sections stay inside the reading column on Obsidian pages', async () => {
@@ -234,7 +246,7 @@ test('wide sections stay inside the reading column on Obsidian pages', async () 
   assert.match(html, /\.continuous-section\.continuous-section-wide\s*\{[^}]*margin-left:\s*0;/);
   // The page override must come after the renderer stylesheet that defines wide.
   assert.ok(
-    html.indexOf('.continuous-section.continuous-section-wide') > html.indexOf('runtime.css'),
+    html.indexOf('.continuous-section.continuous-section-wide') > html.indexOf('core.css'),
     'page width override should follow the runtime stylesheet'
   );
 });
@@ -336,7 +348,7 @@ test('changing a setting that affects output invalidates the fingerprint', async
     }
   );
   assert.notEqual(second.result.pages[0].skipped, true);
-  assert.match(await second.read('A.html'), /var skin = "ember"/);
+  assert.match(await second.read('A.html'), /var skin = 'ember'/);
 });
 
 test('formulas become Math / MathBlock components', async () => {
@@ -361,15 +373,23 @@ test('money and code spans are not turned into formulas', async () => {
 
 test('a note with formulas picks the KaTeX runtime', async () => {
   const { read, outDir } = await build({ 'A.md': '# A\n\n$$\nx^2\n$$\n' });
-  assert.match(await read('A.html'), /runtime\/math\/runtime\.js/);
-  assert.ok(await fs.stat(path.join(outDir, 'runtime/math/runtime.js')));
+  const html = await read('A.html');
+  assert.match(html, /runtime\/math\.css/);
+  assert.match(html, /runtime\/math\.js/);
+  assert.match(html, /runtime\/core\.js/);
+  assert.ok(await fs.stat(path.join(outDir, 'runtime/math.js')));
+  assert.ok(await fs.stat(path.join(outDir, 'runtime/math.css')));
 });
 
 test('formulas plus diagrams pick the combined runtime', async () => {
   const { read } = await build({
     'A.md': '# A\n\n$$\nx^2\n$$\n\n```mermaid\nflowchart LR\n  X --> Y\n```\n'
   });
-  assert.match(await read('A.html'), /runtime\/full\/runtime\.js/);
+  const html = await read('A.html');
+  assert.match(html, /data-flavour="full"/);
+  assert.match(html, /runtime\/math\.js/);
+  assert.match(html, /runtime\/pele\.js/);
+  assert.match(html, /runtime\/core\.js/);
 });
 
 test('math can be turned off', async () => {
@@ -459,7 +479,7 @@ test('export produces a zip with pages, assets and the runtime', async () => {
   const archive = await fs.readFile(bundle.path);
   assert.equal(archive.subarray(0, 2).toString('latin1'), 'PK');
   const text = archive.toString('latin1');
-  for (const name of ['A.html', 'B.html', 'runtime/lite/runtime.js']) {
+  for (const name of ['A.html', 'B.html', 'runtime/core.js', 'runtime/core.css']) {
     assert.ok(text.includes(name), `zip missing ${name}`);
   }
 });
@@ -617,7 +637,9 @@ test('comments inside code stay intact while prose comments disappear', async ()
     'B.md': '# B\n'
   });
   const html = await read('A.html');
-  const match = html.match(/<script type="application\/json" id="de-doc-code">([\s\S]*?)<\/script>/);
+  const match = html.match(
+    /<script type="application\/json" id="de-doc-code">([\s\S]*?)<\/script>/
+  );
   const compiled = JSON.parse(match[1]);
   assert.doesNotMatch(compiled, /隐藏/);
   assert.match(compiled, /代码保留/);
@@ -673,5 +695,5 @@ test('math in headings, tables and blockquotes compiles without leaked tokens', 
   assert.doesNotMatch(compiled, /de-math-/);
   assert.match(compiled, /formula: "x\^2"/);
   assert.match(compiled, /formula: "y\^2"/);
-  assert.match(await read('A.html'), /runtime\/math\/runtime\.js/);
+  assert.match(await read('A.html'), /runtime\/math\.js/);
 });

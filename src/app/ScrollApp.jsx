@@ -10,10 +10,10 @@ import { FigureScopeProvider } from '../components/FigureScope.jsx';
  *
  * It owns the toolbar, appearance state and figure scope; the document itself
  * is injected as a component so the same shell can mount the demo guide
- * (src/main.jsx), a user's page (the CLI build) or a live-preview document
- * (src/app/boot.jsx). Keeping one shell is what makes a preview trustworthy:
- * the previewed fragment is rendered inside the same reading column, section
- * rhythm and theme as the built page.
+ * (src/main.jsx) or any precompiled page via `packages/runtime` (CLI, live
+ * preview server, and the Obsidian plugin). Keeping one shell is what makes a
+ * preview trustworthy: the previewed fragment is rendered inside the same
+ * reading column, section rhythm and theme as the built page.
  */
 export function ScrollApp({
   Document,

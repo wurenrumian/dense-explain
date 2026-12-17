@@ -187,7 +187,8 @@ export default class DenseExplainPlugin extends Plugin {
 
   attachNoteAction(view) {
     if (this.#decorated.has(view)) return;
-    const isMdxView = typeof view?.getViewType === 'function' && view.getViewType() === MDX_VIEW_TYPE;
+    const isMdxView =
+      typeof view?.getViewType === 'function' && view.getViewType() === MDX_VIEW_TYPE;
     if (!(view instanceof MarkdownView) && !isMdxView) return;
     if (typeof view.addAction !== 'function') return;
     this.#decorated.add(view);
@@ -330,7 +331,10 @@ export default class DenseExplainPlugin extends Plugin {
     const html = await inlinePage({ outDir: this.outputDir(), file: result.entryPath });
     const standalonePath = result.entryPath.replace(/\.html$/, '.standalone.html');
     await fs.writeFile(standalonePath, html);
-    new Notice(`Dense Explain：已导出 ${path.basename(standalonePath)}（仅入口页，跨页链接不可用）`, 6000);
+    new Notice(
+      `Dense Explain：已导出 ${path.basename(standalonePath)}（仅入口页，跨页链接不可用）`,
+      6000
+    );
   }
 
   /** Entry page plus every page this build generated, as one zip. */

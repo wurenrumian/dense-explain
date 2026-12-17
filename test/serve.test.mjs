@@ -80,7 +80,9 @@ test(
       assert.match(rendered.url, /\?state=/);
 
       const page = await (await fetch(rendered.url)).text();
-      assert.match(page, /\/src\/app\/boot\.jsx\?d=/);
+      assert.match(page, /\/runtime\/core\.js/);
+      assert.match(page, /id="de-doc-code"/);
+      assert.match(page, /new EventSource/);
 
       // Per-request appearance overrides work on an already-running server.
       const styled = await (

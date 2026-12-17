@@ -1,14 +1,17 @@
 /**
  * Masks fenced code blocks and inline code spans with opaque tokens.
  *
- * Every Obsidian-specific rewrite (comments, math, wikilinks, Markdown links)
- * has to leave code samples alone. Keeping one implementation avoids each
- * pass re-inventing fence closing rules and missing inline code.
+ * Every text rewrite pass (comments, math, callouts, wikilinks, Markdown links,
+ * JSX asset rewriting, ESM neutralization) has to leave code samples untouched.
+ * Keeping one shared implementation avoids each pass re-inventing fence closing
+ * rules and missing inline code.
  */
 
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
 
 /**
+ * Masks fenced code blocks and inline code spans reversibly.
+ *
  * @param {string} text
  * @returns {{masked:string, restore:(value:string)=>string}}
  */
@@ -21,9 +24,7 @@ export function maskCode(text) {
     return token(index);
   };
 
-  const lines = String(text)
-    .replace(/\r\n/g, '\n')
-    .split('\n');
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
   let fence = null;
   const out = lines.map(line => {
     const match = line.match(FENCE_OPEN);
@@ -54,4 +55,34 @@ export function maskCode(text) {
     restore: value =>
       String(value).replace(/\u0000de-mask-(\d+)\u0000/g, (whole, index) => blocks[Number(index)])
   };
+}
+
+/**
+ * Blanks out fenced code blocks for non-reversible tag scans (e.g. detecting
+ * whether a fragment already has `<ScrollHeader>` or `<ScrollSection>`).
+ */
+export function maskFencedBlocks(text) {
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  let fence = null;
+  return lines
+    .map(line => {
+      const match = line.match(FENCE_OPEN);
+      if (!fence && match && !(match[1][0] === '`' && match[2].includes('`'))) {
+        fence = { marker: match[1][0], length: match[1].length };
+        return '';
+      }
+      if (fence) {
+        if (
+          match &&
+          match[1][0] === fence.marker &&
+          match[1].length >= fence.length &&
+          match[2].trim() === ''
+        ) {
+          fence = null;
+        }
+        return '';
+      }
+      return line;
+    })
+    .join('\n');
 }

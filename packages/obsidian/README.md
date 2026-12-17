@@ -26,19 +26,18 @@ vault 里的 `.mdx` 由插件自己的视图打开，**默认进入阅读**；�
 
 ```
 笔记.md / 笔记.mdx ──► Obsidian 方言改写 ──► scroll MDX ──► MDX function body ──► HTML
-                      双链/嵌入/附件         src/model/    @mdx-js/mdx           复用预构建 runtime
+                      双链/嵌入/附件         src/core/     @mdx-js/mdx           复用预构建 runtime
 ```
 
-和 CLI 的区别只有一处：CLI 为每篇文档跑一次 Vite（1.4–4.2s，把 React 运行时重新打一遍），插件只编译文档本身（约 20–50ms），运行时来自 `packages/runtime` 的预构建产物：
+插件与 CLI 现在共用同一套 `src/core/` 编译管线与 `packages/runtime` 预构建的模块化运行时（单页编译约 20–50ms）：
 
-| 产物 | 体积 | 何时用 |
+| 产物 | 体积 | 何时加载 |
 | --- | --- | --- |
-| `runtime/lite` | 202 KB + 147 KB | 普通笔记 |
-| `runtime/mermaid` | 872 KB + 147 KB | 有 ```mermaid 图 |
-| `runtime/math` | 460 KB + 1.6 MB | 有公式（KaTeX，字体占大头） |
-| `runtime/full` | 1.1 MB + 1.6 MB | 公式和图表都有 |
+| `runtime/core.{js,css}` | 199 KB + 144 KB | 所有笔记（React + 组件 + 主题样式） |
+| `runtime/math.{js,css}` | 255 KB + 359 KB | 含公式的笔记（KaTeX + woff2-only 字体） |
+| `runtime/pele.js` | 654 KB | 含 ```mermaid 图的笔记（Pele） |
 
-四份运行时按需复制，只有用到的 flavour 才会出现在输出目录里；笔记里没有公式时不会付 KaTeX 的代价。
+五个扁平文件按需复制到输出目录，笔记没有公式或图表时不会加载对应扩展包。
 
 ## 输出目录
 
@@ -50,7 +49,7 @@ vault 里的 `.mdx` 由插件自己的视图打开，**默认进入阅读**；�
 ├── 我的笔记.html
 ├── 另一篇笔记.html
 ├── _assets/<hash>.png            # 内容寻址，多篇共用一张图只存一份
-└── runtime/{lite,mermaid,math,full}/…
+└── runtime/{core.js,core.css,math.js,math.css,pele.js}
 ```
 
 打开页面时插件默认在 `127.0.0.1` 启动一个只读静态服务（每个输出目录一个、端口随机、只监听回环地址、插件卸载即关闭），再把页面以 `http://127.0.0.1:<port>/...` 交给 Chrome：这样 Gemini 侧栏可以像普通网页一样读取页面上下文，跨页相对链接和附件也在同一服务下工作。设置里的「打开 HTML 的浏览器」可选 **Chrome（自动查找，默认）**、**系统默认浏览器**或**自定义可执行文件**；生成后的 HTML 不占用 Obsidian 标签页，直接用选定的浏览器打开。关闭设置里的「通过本地服务打开」即可改回 `file://`（整个输出目录自包含，挪走或用其他静态服务也能打开）。要往外发：**导出单文件 HTML**（入口页 + 内联运行时和图片，跨页链接不可用）或**打包导出**（zip：入口页 + 跟随页 + 附件 + 运行时，链接可用）。
@@ -90,7 +89,7 @@ vault 里的 `.mdx` 由插件自己的视图打开，**默认进入阅读**；�
 
 - **重复打开不重写**（默认开）：指纹 = 预处理后的正文（含最终链接）+ 会影响输出的设置（plain / 配色 / 明暗 / 风格 / 深度）+ runtime 版本。一致就跳过编译和写盘，直接打开——文件、mtime 都不动。正文改一个字、链接从 `obsidian://` 升级成页面、配色换一套，都会让指纹失效并重建。
 - **附件不重复复制**：目标文件大小相同且不比源文件旧就跳过。
-- **runtime 只在插件升级后重写**：靠 `runtime/<flavour>/.version` 标记，不是每次打开都写 1 MB。
+- **runtime 只在构建产物变化后重写**：靠 `runtime/.version` 指纹标记，不是每次打开都重复复制。
 - **生成后自动对齐**：只重建「还指着 `obsidian://`、而目标现在已有页面」的页面，一次最多 25 个、最多扫 300 个页面。
 - **强制重建**：命令「强制重建当前笔记（忽略缓存）」，或关掉设置里的「跳过未变更的页面」。
 - **清理输出目录**：列出对应笔记已经不存在（删除/改名/移出 vault）的页面，确认后删除；没有来源标记的旧页面只提示、不删。
@@ -98,16 +97,16 @@ vault 里的 `.mdx` 由插件自己的视图打开，**默认进入阅读**；�
 ## 开发
 
 ```bash
-npm run build:runtime     # 预构建四份 runtime（改 src/ 后要重跑）
+npm run build:runtime     # 预构建模块化 runtime（core / math / pele；改 src/ 后要重跑）
 npm run build:obsidian    # 打插件 main.js
 npm run build:plugin      # 两者一起
 node scripts/install-plugin.mjs <vaultDir>   # 装到 <vault>/.obsidian/plugins/dense-explain
 ```
 
-测试（不需要 Obsidian，`obsidian` 由 test 里的 stub 顶替；**先跑一次 `npm run build:runtime`**，测试会从 `packages/runtime/dist` 复制 runtime）：
+测试（不需要 Obsidian，`obsidian` 由 test 里的 stub 顶替；**先跑一次 `npm run build:runtime`**，测试会从 `packages/runtime/dist` 复制 runtime；已并入根 `npm run verify` 与 CI）：
 
 ```bash
-node --import ./test/register.mjs --test test/    # 在 packages/obsidian 下
+npm run test:obsidian
 ```
 
 ## 已知限制
@@ -120,7 +119,7 @@ node --import ./test/register.mjs --test test/    # 在 packages/obsidian 下
 
 ## 首次使用
 
-第一次加载插件会弹一次自检：桌面环境、四份 runtime 是否就位、输出目录是否可写、Chrome 是否找到、当前笔记能不能编译（失败会指到具体行）。任何一项失败都带「怎么修」。之后可以在命令面板搜「Dense Explain: 运行环境自检」随时重跑。
+第一次加载插件会弹一次自检：桌面环境、模块化 runtime（`core` / `math` / `pele`）是否就位、输出目录是否可写、Chrome 是否找到、当前笔记能不能编译（失败会指到具体行）。任何一项失败都带「怎么修」。之后可以在命令面板搜「Dense Explain: 运行环境自检」随时重跑。
 
 ## 和 Folder Bridge 一起用
 

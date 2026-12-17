@@ -44,7 +44,11 @@ function makeApp({ leaves = [], activeFile = null } = {}) {
 
 test('onload registers commands, menus, ribbon and settings', async () => {
   const app = makeApp();
-  const plugin = new DenseExplainPlugin(app, { id: 'dense-explain', dir: '.obsidian/plugins/dense-explain', version: '0.1.0' });
+  const plugin = new DenseExplainPlugin(app, {
+    id: 'dense-explain',
+    dir: '.obsidian/plugins/dense-explain',
+    version: '0.1.0'
+  });
   await plugin.onload();
 
   const ids = plugin.commands.map(command => command.id);
@@ -63,16 +67,23 @@ test('onload registers commands, menus, ribbon and settings', async () => {
 
   assert.equal(plugin.ribbonIcons.length, 1);
   assert.equal(plugin.settingTabs.length, 1);
-  assert.deepEqual(plugin.registeredExtensions, [{ extensions: ['mdx'], viewType: 'dense-explain-mdx' }]);
+  assert.deepEqual(plugin.registeredExtensions, [
+    { extensions: ['mdx'], viewType: 'dense-explain-mdx' }
+  ]);
   assert.ok(plugin.registeredViews.some(view => view.type === 'dense-explain-mdx'));
-  assert.deepEqual(
-    app.workspace.events.map(event => event.name).sort(),
-    ['editor-menu', 'file-menu', 'layout-change']
-  );
+  assert.deepEqual(app.workspace.events.map(event => event.name).sort(), [
+    'editor-menu',
+    'file-menu',
+    'layout-change'
+  ]);
 });
 
 test('defaults are applied on top of stored data', async () => {
-  const plugin = new DenseExplainPlugin(makeApp(), { id: 'dense-explain', dir: '.obsidian/plugins/dense-explain', version: '0.1.0' });
+  const plugin = new DenseExplainPlugin(makeApp(), {
+    id: 'dense-explain',
+    dir: '.obsidian/plugins/dense-explain',
+    version: '0.1.0'
+  });
   plugin._data = { depth: 2 };
   await plugin.onload();
 
@@ -86,11 +97,18 @@ test('defaults are applied on top of stored data', async () => {
 
 test('pluginDir resolves through the manifest and the adapter', async () => {
   const app = makeApp();
-  const plugin = new DenseExplainPlugin(app, { id: 'dense-explain', dir: '.obsidian/plugins/dense-explain', version: '0.1.0' });
+  const plugin = new DenseExplainPlugin(app, {
+    id: 'dense-explain',
+    dir: '.obsidian/plugins/dense-explain',
+    version: '0.1.0'
+  });
   await plugin.onload();
 
   assert.equal(plugin.pluginDir().replace(/\\/g, '/'), 'C:/vault/.obsidian/plugins/dense-explain');
-  assert.match(plugin.runtimeRoot().replace(/\\/g, '/'), /\.obsidian\/plugins\/dense-explain\/runtime$/);
+  assert.match(
+    plugin.runtimeRoot().replace(/\\/g, '/'),
+    /\.obsidian\/plugins\/dense-explain\/runtime$/
+  );
   assert.equal(plugin.outputDir().replace(/\\/g, '/'), 'C:/vault/.dense-explain');
   plugin.settings.outputDir = 'out/pages';
   assert.equal(plugin.outputDir().replace(/\\/g, '/'), 'C:/vault/out/pages');
@@ -100,7 +118,11 @@ test('open notes get a header button next to the view toggle', async () => {
   const file = new TFile('笔记/A.md');
   const view = new MarkdownView(file);
   const app = makeApp({ leaves: [{ view }] });
-  const plugin = new DenseExplainPlugin(app, { id: 'dense-explain', dir: '.obsidian/plugins/dense-explain', version: '0.1.0' });
+  const plugin = new DenseExplainPlugin(app, {
+    id: 'dense-explain',
+    dir: '.obsidian/plugins/dense-explain',
+    version: '0.1.0'
+  });
   plugin._data = { onboarded: true };
   await plugin.onload();
 
@@ -130,7 +152,11 @@ test('open notes get a header button next to the view toggle', async () => {
 test('mdx notes get the header button, commands and file menu action', async () => {
   const file = new TFile('笔记/A.mdx');
   const app = makeApp({ activeFile: file });
-  const plugin = new DenseExplainPlugin(app, { id: 'dense-explain', dir: '.obsidian/plugins/dense-explain', version: '0.1.0' });
+  const plugin = new DenseExplainPlugin(app, {
+    id: 'dense-explain',
+    dir: '.obsidian/plugins/dense-explain',
+    version: '0.1.0'
+  });
   plugin._data = { onboarded: true };
   await plugin.onload();
   const view = new MdxFileView({ app, file }, plugin);
@@ -185,7 +211,8 @@ test('diagnostics accept mdx notes and compile import/export lines as Markdown',
     workspace: { getActiveFile: () => file },
     vault: {
       getName: () => 'test',
-      read: async () => "import { Chart } from './Chart'\n\nexport const meta = { title: 'demo' }\n\n# 标题\n\n正文。\n"
+      read: async () =>
+        "import { Chart } from './Chart'\n\nexport const meta = { title: 'demo' }\n\n# 标题\n\n正文。\n"
     }
   };
   const checks = await runDiagnostics({

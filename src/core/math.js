@@ -1,10 +1,9 @@
 /**
- * Obsidian math (`$…$`, `$$…$$`) -> scroll `<Math>` / `<MathBlock>`.
+ * Markdown math (`$…$`, `$$…$$`) -> scroll `<Math>` / `<MathBlock>`.
  *
- * The Markdown direct converter deliberately leaves formulas as text; MathJax
- * / LaTeX is an Obsidian convention, not GFM. This is the plugin-layer bridge:
- * it runs before conversion (so the converter never escapes the braces in
- * `\frac{a}{b}`) and splices real components into the generated MDX afterwards.
+ * Runs before `convertMarkdownToScroll` so the converter never escapes braces
+ * inside `\frac{a}{b}`, then splices real components back into the generated
+ * MDX afterwards.
  *
  * Inline `$` is the risky half: a note can contain money (`$5`) or shell
  * snippets. The heuristic below requires a LaTeX-ish signal and rejects plain
@@ -142,11 +141,7 @@ export function extractMath(markdown, { inline = true } = {}) {
   };
 
   let output = normalizeHeadingMath(masked);
-  // Blockquote display math first, so the generic pass never pulls it out of
-  // the quote by replacing it with blank lines.
   output = extractQuotedDisplayMath(output, stash);
-  // Display math: `$$…$$`, possibly across lines. A block token must sit on its
-  // own line so MDX parses the component as a block, not inline.
   output = output.replace(/\$\$([\s\S]+?)\$\$/g, (whole, tex) => {
     if (!tex.trim()) return whole;
     return `\n\n${stash(tex, true)}\n\n`;

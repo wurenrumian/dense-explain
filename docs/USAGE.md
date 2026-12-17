@@ -24,7 +24,7 @@ npx dense-explain validate notes.md                        # 校验生成的页�
 
 MDX 文件里的 GFM Markdown 表格在编译时会自动包进 `<DataTable>` 并把所在 `<ScrollSection>` 设为 `wide`，单元格保留行内代码、粗体、链接等格式；已经是 `<DataTable>` / `<Compare>` / `<DecisionMatrix>` 的表格不会重复包装，`--plain` 时保持原生表格。
 
-直转在内存里把 `.md` 包成 `scroll` 页面并走同一条校验/构建管线（临时同目录 `.mdx` 落盘后删除；`--emit-mdx` 可留底，单输入限定）。映射是确定性的形状升级，不达判据就回落正文：frontmatter 的 `title`/`summary` 与首个 H1 变成页眉，H2 变章节（纯文本表格所在章节会 `wide` 突破阅读柱），单元格为纯文本的表格升级为 `DataTable`、有序短列表变 `Flow`、任务列表变 `Checklist`、平行短列表变双列 `Definition` 卡片、引用块变 `Quote`、代码围栏变 `CodeBlock`、mermaid 围栏变 `<Mermaid>`、独立图片段变 `Figure`；其余块保真进入 `ScrollProse`。指向同目录 `.md` 的链接会改写为 `.html`。注意边界：原始 HTML 标签一律剥除只留文字（自动链接保留，`<img>` 标签与 `<key>` 这类占位符会被删除，`--plain` 也不例外）、HTML 注释删除、围栏外花括号转义、Setext 标题不识别、`$$` 公式与脚注由 GFM/正文排版呈现（公式不升 `<Math>`）。
+直转在内存里把 `.md` 包成 `scroll` 页面并走同一条校验/编译管线（`--emit-mdx` 可把生成的 MDX 落盘留底，单输入限定）。映射是确定性的形状升级，不达判据就回落正文：frontmatter 的 `title`/`summary` 与首个 H1 变成页眉，H2 变章节（纯文本表格所在章节会 `wide` 突破阅读柱），单元格为纯文本的表格升级为 `DataTable`、有序短列表变 `Flow`、任务列表变 `Checklist`、平行短列表变双列 `Definition` 卡片、引用块变 `Quote`、`> [!type]` Callout 变 `Callout`/`Quote`、`$…$` / `$$…$$` 公式变 `Math`/`MathBlock`（金额如 `$5` 与代码里的 `$x$` 不转）、代码围栏变 `CodeBlock`、mermaid 围栏变 `<Mermaid>`、独立图片段变 `Figure`；其余块保真进入 `ScrollProse`。指向同目录 `.md` 的链接会改写为 `.html`。注意边界：原始 HTML 标签一律剥除只留文字（自动链接保留，`<img>` 标签与 `<key>` 这类占位符会被删除，`--plain` 也不例外）、HTML 注释删除、围栏外花括号转义、Setext 标题不识别、脚注由 GFM/正文排版呈现；`--plain` 关闭所有结构/公式/Callout 升级。
 
 默认输出是输入文件同目录下的同名 `.html`。`create`、`guide` 和编译输出都会覆盖已有文件；需要保留旧文件时先换一个输出路径。`create`、`guide` 和 `.md` 直转生成的 MDX 首行带一条来源注释（`{/* 由 Dense Explain 生成 · https://github.com/wurenrumian/dense-explain */}`）；编译出的 HTML 会在正文末尾显示一行生成署名，`<head>` 同时带 `generator` 元数据。
 
@@ -168,33 +168,33 @@ npm run build
 ```bash
 npm install
 npm run dev          # 启动本地开发服务
-npm test             # 单元测试、渲染冒烟、文档与打包检查
+npm test             # 核心/CLI 单元测试、渲染冒烟、文档与打包检查
+npm run test:obsidian # Obsidian 插件单元测试（stub，无需启动 Obsidian）
 npm run validate     # 校验 content/*.mdx
 npm run lint
 npm run format:check
 npm run audit:css
-npm run check:sync   # 检查 npm 模板是否与 src/ 同步
-npm run sync         # 重新生成 npm 模板
+npm run check:sync   # 检查 npm 包共享库是否与 src/ 同步
+npm run sync         # 重新同步 npm 包共享库与参考指南
 npm run build        # 校验并构建演示入口（dist/index.html，仅 scroll）
-npm run verify       # 并行跑 test+lint+format:check+check:sync+build（--quick 跳过 build）
+npm run verify       # 全量校验：build:runtime 后并行跑 test+test:obsidian+lint+format:check+check:sync+build+build:obsidian（--quick 跳过构建）
 ```
 
-定向验证（改动面较小时）：测试按文件并行执行，单文件可用 `node --test test/<name>.test.mjs` 直接跑（如校验器改动跑 `test/validate-content.test.mjs`、转换器跑 `test/convert-markdown.test.mjs`），全量 `npm test` 留给提交前；全套检查可用 `npm run verify` 并行执行（test/lint/format:check/check:sync/build 同时跑，输出按任务分组）。构建耗时主要由单文件形态决定：无 `<Math>`/`<Mermaid>` 的页面约 1–2 秒，含 `<Math>` 的整页构建约 3–4 秒（2026-12 本机实测），这部分是离线单文件输出的固有成本。
+定向验证（改动面较小时）：测试按文件并行执行，单文件可用 `node --test test/<name>.test.mjs` 直接跑（如校验器改动跑 `test/validate-content.test.mjs`、转换器跑 `test/convert-markdown.test.mjs`），全量 `npm test` 留给提交前；全套检查可用 `npm run verify` 并行执行。CLI 直接复用 `packages/runtime` 预构建的模块化运行时（`core` + 按需 `math`/`pele`）与 `@mdx-js/mdx` 编译，单页构建只需几十毫秒，无需每次跑 Vite。
 
 ### Obsidian 插件（packages/obsidian）
 
-Obsidian 插件与 CLI/skill 同仓库维护，共享根 `src/` 的语义组件与 `packages/runtime` 的预构建渲染器；用户与贡献者指南见 [`OBSIDIAN.md`](./OBSIDIAN.md)，完整插件参考见 [`packages/obsidian/README.md`](../packages/obsidian/README.md)。常用命令：
+Obsidian 插件与 CLI/skill 同仓库维护，共享根 `src/core/`、`src/model/`、`src/components/` 与 `packages/runtime` 预构建渲染器；用户与贡献者指南见 [`OBSIDIAN.md`](./OBSIDIAN.md)，完整插件参考见 [`packages/obsidian/README.md`](../packages/obsidian/README.md)。常用命令：
 
 ```bash
-npm run build:runtime                              # 改根 src/ 后重建四份 runtime
+npm run build:runtime                              # 改根 src/ 后重建模块化 runtime（core / math / pele）
 npm run build:obsidian                             # 只打包插件（runtime 已有）
 npm run build:plugin                               # build:runtime + build:obsidian
 node scripts/install-plugin.mjs <vaultDir>         # 复制到 <vault>/.obsidian/plugins/dense-explain
-node --import ./packages/obsidian/test/register.mjs --test "packages/obsidian/test/*.test.mjs"
-npx eslint packages/obsidian/src packages/obsidian/test
+npm run test:obsidian                              # 跑 61 条插件测试
 ```
 
-插件测试用 `packages/obsidian/test` 内的 Obsidian stub，不需要启动 Obsidian。插件源码、样式、测试与 `main.js` 打包配置都在 `packages/obsidian/`；根 `npm run verify` 面向 CLI/内容/模板，改动插件后另跑上面的插件测试与 ESLint。
+插件测试用 `packages/obsidian/test` 内的 Obsidian stub，不需要启动 Obsidian，且已并入根 `npm run verify` 与 CI。
 
 ### 局部预览与截图
 
@@ -225,7 +225,7 @@ node scripts/render-fixture.mjs path/to/fragment.mdx --png
 
 ### 常驻预览（`preview --live`）
 
-`preview --live` 把同一个渲染器常驻在后台：一次 Vite 冷启动后，改文档只重算它自己的 MDX。实测同一片段，一次性 `preview` 每次约 6s（新进程 + 整页打包），`--live` 热后渲染约 4–30ms、取图约 2s。第一条命令自动启动后台服务，之后复用，不需要记端口或直接调用 HTTP。
+`preview --live` 启动一个轻量本地 HTTP 预览服务：直接托管预构建模块化 runtime 并按请求实时编译 MDX（几十毫秒级启动与渲染，不依赖 Vite），同时通过 `/events` SSE 监听文件改动自动刷新浏览器页面。第一条命令自动启动后台服务，之后复用，不需要记端口或直接调用 HTTP。
 
 ```bash
 # 迭代：第一条起服务，之后每次只重算这一篇
@@ -241,8 +241,8 @@ npx dense-explain serve --stop
 - `--root <dir>` 只是可选白名单；默认一台机器共享 `~/.dense-explain/server.json` 的同一个后台服务，任何本地 `.md/.mdx` 都能按绝对路径预览。临时片段与截图放在用户目录下的 `.dense-explain/`，带相对图片的真实文档从原文件位置提供。
 - 服务只绑 `127.0.0.1`，无 token；后台进程带 `windowsHide`，不占终端、不弹控制台。不要暴露到局域网。
 - **多 agent 共用**：不同文档按路径自动隔离 session；多 agent 并行时单个 worker 不要执行 `serve --stop`（它会关闭全机共享的实例），由协调者统一收尾或等后台服务按默认 10 分钟空闲自退；`--png` 每次新起 Chrome，集中截图建议错峰。
-- 渲染器按文档自动取舍：纯文本页不加载 KaTeX/Pele，首次出现 `<Math>`/`<MathBlock>`/`<Mermaid>` 时自动升级模块图（一次性约 2s）。需要强制关闭或保留全部时，用 `serve --features text|full`（`preview --live` 不接收该参数）。
-- 后台服务默认空闲 10 分钟后自退；改上限用 `serve --idle 30s|10m|0`，立即关闭用 `serve --stop`，查看状态用 `serve --status`。端口由系统分配，避免固定端口落在系统保留段。
+- 渲染器按文档自动取舍：纯文本页只加载 `core.{js,css}`，出现 `<Math>`/`<MathBlock>` 时按需加载 `math.{js,css}`，出现 `<Mermaid>` 时按需加载 `pele.js`，无需重启服务。`--features` 作为兼容选项保留。
+- 后台服务默认在**无在线预览标签页**且空闲 10 分钟后自退（有浏览器页面通过 SSE 连接时不计时，避免长读断连）；改上限用 `serve --idle 30s|10m|0`，立即关闭用 `serve --stop`，查看状态用 `serve --status`。端口由系统分配，避免固定端口落在系统保留段。
 - 服务用于迭代与验图；交付仍走不带 `--live` 的 `preview` / `build` 单文件产物（同一组件、CSS、主题；服务不内联字体/图片、不压缩）。
 
 `serve` 的其它参数（`preview --live` 不接收）：`--port 0|N`（默认 0）、`--root <dir>`（可选白名单）、`--open <file>`（启动时的初始文档）、`--features auto|text|full`、`--idle 30s|10m|0`、`--detach`（后台启动，`--live` 自动使用）；`--status` / `--stop` 管理共享实例。
@@ -262,20 +262,22 @@ content/scroll-guide.mdx      # Scroll 连续阅读示例
 content/compile-runtime.mdx   # 长文编译与运行示例（scroll）
 content/md-direct-demo.md     # Markdown 直转演示源文件
 src/main.jsx                  # Scroll 演示入口
-src/app/                      # 外观状态与载体入口（use-appearance、ScrollApp、boot）
+src/app/                      # 外观状态与载体壳（use-appearance、ScrollApp）
+src/build/                    # 构建辅助插件（optional-features、katex-woff2）
 src/components/               # MDX 组件实现
-src/model/                    # 校验、引用、图编号、关系类型、皮肤与 Markdown 转换
+src/core/                     # CLI 与 Obsidian 共享核心（compile、page-shell、assets、math、callouts、code-mask、browser）
+src/model/                    # 校验、引用、图编号、关系类型、皮肤、remark-data-tables 与 Markdown 转换
 src/styles/                   # 基础样式、皮肤、组件风格与动效
-packages/dense-explain/       # 发布到 npm 的 CLI 包、模板与 bin
+packages/dense-explain/       # 发布到 npm 的 CLI 包（bin、同步的 lib/{core,model}、references 及 prepack 生成的 runtime/packaged-skill）
 packages/obsidian/            # Obsidian 插件源码（src/render、build、vault、open、mdx）、样式、测试与 README
-packages/runtime/             # 预构建的 scroll 运行时（lite/mermaid/math/full）
-scripts/sync-template.mjs     # 将 src/ 同步到 npm 包模板；同步 skill 内的指南与示例
+packages/runtime/             # 预构建的模块化 scroll 运行时（core.{js,css} + math.{js,css} + pele.js）
+scripts/sync-template.mjs     # 将 src/{core,model} 同步到 npm 包 lib/；同步指南与 prepack 产物
 scripts/render-fixture.mjs    # 把片段/整页编译为 tmp/preview/ 下的局部预览
 scripts/install-plugin.mjs    # 将 packages/obsidian/dist 安装到 vault
-test/                         # CLI、内容校验、文档一致性与发布包测试
+test/                         # CLI、共享核心、内容校验、文档一致性与发布包测试
 ```
 
-`src/` 是运行时实现的唯一真相源。npm 包模板和 skill 中的示例由同步脚本生成；Obsidian 插件直接复用同一根 `src/`（经 `packages/runtime` 预构建）与自身的 Obsidian 方言/视图层，详细结构见 [`OBSIDIAN.md`](./OBSIDIAN.md)。
+`src/` 是运行时与编译核心的唯一真相源。CLI 与 Obsidian 插件共用同一套 `src/core/` + `src/model/` 编译管线以及 `packages/runtime` 预构建的模块化渲染器，详细插件结构见 [`OBSIDIAN.md`](./OBSIDIAN.md)。
 
 ## 7. Skill 文档与生成物
 
@@ -290,11 +292,11 @@ Skill 入口是 [`skills/dense-explain/SKILL.md`](../skills/dense-explain/SKILL.
 
 生成关系：
 
-- `src/` → `packages/dense-explain/template/`。
-- `content/` → npm 模板的 `references/`，同时生成 skill 内的两份指南和示例资源。
-- `skills/` → npm 包的 `packaged-skill/`，仅在 `prepack` 时生成，被 `.gitignore` 忽略。
+- `src/core/`、`src/model/` → `packages/dense-explain/lib/{core,model}/`。
+- `content/` → `packages/dense-explain/references/`，同时生成 skill 内的指南和示例资源。
+- `packages/runtime/dist/` → `packages/dense-explain/runtime/`，`skills/` → `packages/dense-explain/packaged-skill/`，两者仅在 `prepack` 时生成，被 `.gitignore` 忽略。
 
-提交前运行 `npm run check:sync`；发布前运行 `npm pack --dry-run` 核对 tarball。
+提交前运行 `npm run check:sync`（或 `npm run verify`）；发布前运行 `npm pack --dry-run` 核对 tarball。
 
 ## 8. 新增组件
 

@@ -21,9 +21,7 @@ function maskMdxCode(text) {
     return token(index);
   };
   const fenceOpen = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
-  const lines = String(text)
-    .replace(/\r\n/g, '\n')
-    .split('\n');
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
   let fence = null;
   const fenced = lines.map(line => {
     const match = line.match(fenceOpen);
@@ -80,7 +78,8 @@ function maskMdxCode(text) {
   }
   return {
     masked: out,
-    restore: value => String(value).replace(/\u0000de-mdx-(\d+)\u0000/g, (whole, n) => blocks[Number(n)])
+    restore: value =>
+      String(value).replace(/\u0000de-mdx-(\d+)\u0000/g, (whole, n) => blocks[Number(n)])
   };
 }
 
@@ -437,9 +436,7 @@ function firstString(...values) {
 }
 
 function dedent(text) {
-  const lines = String(text)
-    .replace(/\r\n/g, '\n')
-    .split('\n');
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
   while (lines.length && !lines[0].trim()) lines.shift();
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
   const indents = lines
@@ -605,7 +602,8 @@ function renderTree(items, depth = 0) {
     }
     const label = firstString(item.label, item.title, item.name);
     const description = firstString(item.description, item.content, item.note);
-    const text = [label && `**${label}**`, description].filter(Boolean).join('：') || listItemText(item);
+    const text =
+      [label && `**${label}**`, description].filter(Boolean).join('：') || listItemText(item);
     lines.push(`${indent}- ${text}`);
     if (Array.isArray(item.children)) lines.push(renderTree(item.children, depth + 1));
   }
@@ -699,7 +697,9 @@ function renderComponentInner(node, ctx) {
   if (name === 'Quote') {
     const author = firstString(attrs.author);
     const source = firstString(attrs.source);
-    const attribution = [author && `— ${author}`, source && `（${source}）`].filter(Boolean).join(' ');
+    const attribution = [author && `— ${author}`, source && `（${source}）`]
+      .filter(Boolean)
+      .join(' ');
     return quoteLines(joinBlocks(content, attribution ? `*${attribution}*` : ''));
   }
 
@@ -746,7 +746,10 @@ function renderComponentInner(node, ctx) {
       if (!item || typeof item !== 'object') return '';
       const label = firstString(item.label, item.title);
       const code = str(item.code ?? item.content ?? item.value);
-      return joinBlocks(label ? `**${label}**` : '', code ? codeFence(code, firstString(item.language, 'text')) : '');
+      return joinBlocks(
+        label ? `**${label}**` : '',
+        code ? codeFence(code, firstString(item.language, 'text')) : ''
+      );
     });
     return joinBlocks(title ? `**${title}**` : '', ...parts, content);
   }
@@ -808,7 +811,9 @@ function renderComponentInner(node, ctx) {
         .join('，');
       const titleText = firstString(item.title);
       const tail = [firstString(item.source), firstString(item.note)].filter(Boolean).join('；');
-      const link = firstString(item.url) ? `[${firstString(item.url)}](${firstString(item.url)})` : '';
+      const link = firstString(item.url)
+        ? `[${firstString(item.url)}](${firstString(item.url)})`
+        : '';
       const parts = [
         authorYear && `${authorYear}.`,
         titleText && `*${titleText}*.`,
@@ -912,7 +917,10 @@ function renderComponentInner(node, ctx) {
       }
       return `- ${String(item ?? '')}`;
     });
-    return joinBlocks(title ? `**${title}**` : '', lines.filter(line => line !== '- ').join('\n') || content);
+    return joinBlocks(
+      title ? `**${title}**` : '',
+      lines.filter(line => line !== '- ').join('\n') || content
+    );
   }
   if (name === 'KeyQuestion') {
     return content ? `> **关键问题**：${content}` : '';
@@ -920,7 +928,10 @@ function renderComponentInner(node, ctx) {
   if (name === 'NoteGrid') {
     const notes = itemsFrom(attrs, ['notes']);
     const lines = notes.map(note => `- ${listItemText(note)}`);
-    return joinBlocks(title ? `**${title}**` : '', lines.filter(line => line !== '- ').join('\n') || content);
+    return joinBlocks(
+      title ? `**${title}**` : '',
+      lines.filter(line => line !== '- ').join('\n') || content
+    );
   }
   if (name === 'Tabs') {
     const items = itemsFrom(attrs, ['items']);
@@ -952,9 +963,20 @@ function renderComponentInner(node, ctx) {
       rows.length ? markdownTable(['选项', '收益', '成本', '适用'], rows) : content
     );
   }
-  if (name === 'FrameworkModel' || name === 'PyramidModel' || name === 'MatrixModel' || name === 'FunnelModel') {
+  if (
+    name === 'FrameworkModel' ||
+    name === 'PyramidModel' ||
+    name === 'MatrixModel' ||
+    name === 'FunnelModel'
+  ) {
     const items = itemsFrom(attrs, [
-      name === 'PyramidModel' ? 'levels' : name === 'MatrixModel' ? 'cells' : name === 'FunnelModel' ? 'steps' : 'elements'
+      name === 'PyramidModel'
+        ? 'levels'
+        : name === 'MatrixModel'
+          ? 'cells'
+          : name === 'FunnelModel'
+            ? 'steps'
+            : 'elements'
     ]);
     const defaults = {
       FrameworkModel: '结构化模型',
@@ -994,7 +1016,7 @@ function renderComponentInner(node, ctx) {
       const headers = ['项目', ...series.map(item => firstString(item.name, item.label) || '系列')];
       rows = labels.map((label, index) => [
         label,
-        ...series.map(item => (Array.isArray(item.values) ? item.values[index] ?? '' : ''))
+        ...series.map(item => (Array.isArray(item.values) ? (item.values[index] ?? '') : ''))
       ]);
       return joinBlocks(
         `**${title || '图表'}**`,
@@ -1022,7 +1044,7 @@ function renderComponentInner(node, ctx) {
       const headers = ['维度', ...items.map(item => firstString(item.label, item.title) || '方案')];
       const tableRows = rows.map((row, index) => [
         row,
-        ...items.map(item => (Array.isArray(item.values) ? item.values[index] ?? '' : ''))
+        ...items.map(item => (Array.isArray(item.values) ? (item.values[index] ?? '') : ''))
       ]);
       return joinBlocks(title ? `**${title}**` : '', markdownTable(headers, tableRows));
     }
@@ -1067,7 +1089,9 @@ function renderComponentInner(node, ctx) {
   if (name === 'FeedbackLoop') {
     const nodes = itemsFrom(attrs, ['nodes']);
     const labels = nodes.map(node => listItemText(node)).filter(Boolean);
-    const chain = labels.length ? labels.map((label, index) => `${index + 1}. ${label}`).join('\n') : '';
+    const chain = labels.length
+      ? labels.map((label, index) => `${index + 1}. ${label}`).join('\n')
+      : '';
     return joinBlocks(`**${title || '反馈回路'}**`, chain || content);
   }
   if (name === 'RelationMap') {
@@ -1080,10 +1104,7 @@ function renderComponentInner(node, ctx) {
       const note = firstString(item.note, item.description);
       return `- **${from}** —${type}→ **${to}**${note ? `：${note}` : ''}`;
     });
-    return joinBlocks(
-      `**${title || '关系速览'}**`,
-      lines.filter(Boolean).join('\n') || content
-    );
+    return joinBlocks(`**${title || '关系速览'}**`, lines.filter(Boolean).join('\n') || content);
   }
   if (name === 'RelationPath') {
     const steps = itemsFrom(attrs, ['steps']);
@@ -1104,7 +1125,9 @@ function renderComponentInner(node, ctx) {
     const unit = firstString(attrs.unit);
     const delta = firstString(attrs.delta);
     const note = firstString(attrs.note);
-    const head = [label && `**${label}**`, [value, unit].filter(Boolean).join(' ')].filter(Boolean).join('：');
+    const head = [label && `**${label}**`, [value, unit].filter(Boolean).join(' ')]
+      .filter(Boolean)
+      .join('：');
     return joinBlocks(head, delta ? `变化：${delta}` : '', note);
   }
   if (name === 'Evidence') {
@@ -1127,11 +1150,7 @@ function renderComponentInner(node, ctx) {
   }
   if (name === 'WorkedExample') {
     const problem = firstString(attrs.problem);
-    return joinBlocks(
-      `**${title || '推演过程'}**`,
-      problem,
-      content
-    );
+    return joinBlocks(`**${title || '推演过程'}**`, problem, content);
   }
   if (name === 'Step') {
     const number = firstString(attrs.number);
@@ -1148,7 +1167,12 @@ function renderComponentInner(node, ctx) {
       answer ? calloutBlock('success', '答案', answer, '-') : ''
     );
   }
-  if (name === 'Boundary' || name === 'Example' || name === 'Counterexample' || name === 'Invariant') {
+  if (
+    name === 'Boundary' ||
+    name === 'Example' ||
+    name === 'Counterexample' ||
+    name === 'Invariant'
+  ) {
     const defaults = {
       Boundary: '边界与约束',
       Example: '典型示例',
@@ -1159,9 +1183,20 @@ function renderComponentInner(node, ctx) {
   }
 
   // Generic fallback: keep title and children / common array props as a list.
-  const label = title || firstString(attrs.label, attrs.summary, attrs.term, attrs.name, attrs.question, attrs.problem);
+  const label =
+    title ||
+    firstString(attrs.label, attrs.summary, attrs.term, attrs.name, attrs.question, attrs.problem);
   if (content) return joinBlocks(label ? `**${label}**` : '', content);
-  const items = itemsFrom(attrs, ['items', 'steps', 'events', 'options', 'notes', 'elements', 'levels', 'cells']);
+  const items = itemsFrom(attrs, [
+    'items',
+    'steps',
+    'events',
+    'options',
+    'notes',
+    'elements',
+    'levels',
+    'cells'
+  ]);
   if (items.length) {
     const lines = items.map(item => `- ${listItemText(item)}`).filter(line => line !== '- ');
     return joinBlocks(label ? `**${label}**` : '', lines.join('\n'));

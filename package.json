@@ -11,10 +11,11 @@
     "lint": "eslint . --cache",
     "lint:fix": "eslint . --fix --cache",
     "test": "node --test \"test/**/*.test.mjs\"",
+    "test:obsidian": "node --import ./packages/obsidian/test/register.mjs --test \"packages/obsidian/test/*.test.mjs\"",
     "sync": "node scripts/sync-template.mjs",
     "check:sync": "node scripts/sync-template.mjs --check",
-    "format": "prettier --write --cache \"src/**/*.{js,jsx}\" \"scripts/**/*.mjs\" \"test/**/*.mjs\" \"packages/dense-explain/bin/**/*.mjs\" \"*.js\" && npm run sync",
-    "format:check": "prettier --check --cache \"src/**/*.{js,jsx}\" \"scripts/**/*.mjs\" \"test/**/*.mjs\" \"packages/dense-explain/bin/**/*.mjs\" \"*.js\"",
+    "format": "prettier --write --cache \"src/**/*.{js,jsx}\" \"scripts/**/*.mjs\" \"test/**/*.mjs\" \"packages/dense-explain/bin/**/*.mjs\" \"packages/obsidian/**/*.{js,mjs}\" \"packages/runtime/**/*.{js,jsx,mjs}\" \"*.js\" && npm run sync",
+    "format:check": "prettier --check --cache \"src/**/*.{js,jsx}\" \"scripts/**/*.mjs\" \"test/**/*.mjs\" \"packages/dense-explain/bin/**/*.mjs\" \"packages/obsidian/**/*.{js,mjs}\" \"packages/runtime/**/*.{js,jsx,mjs}\" \"*.js\"",
     "build": "node scripts/validate-content.mjs && node scripts/build.mjs",
     "fixture": "node scripts/render-fixture.mjs",
     "verify": "node scripts/verify.mjs",
@@ -25,6 +26,7 @@
     "build:plugin": "npm run build:runtime && npm run build:obsidian"
   },
   "dependencies": {
+    "@mdx-js/mdx": "^3.1.1",
     "@mdx-js/rollup": "^3.0.1",
     "katex": "^0.16.47",
     "lucide-react": "^0.475.0",
@@ -36,7 +38,6 @@
   "devDependencies": {
     "@babel/parser": "^7.29.8",
     "@eslint/js": "^9.39.5",
-    "@mdx-js/mdx": "^3.1.1",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

@@ -40,7 +40,9 @@ export class DenseExplainSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('打开 HTML 的浏览器')
-      .setDesc('生成后的页面默认用 Chrome 打开（自动查找；找不到时回退系统默认浏览器）；Chrome 才有 Gemini 侧栏。')
+      .setDesc(
+        '生成后的页面默认用 Chrome 打开（自动查找；找不到时回退系统默认浏览器）；Chrome 才有 Gemini 侧栏。'
+      )
       .addDropdown(dropdown => {
         for (const option of BROWSER_OPTIONS) dropdown.addOption(option.id, option.label);
         dropdown.setValue(this.plugin.settings.browser).onChange(async value => {
@@ -79,7 +81,9 @@ export class DenseExplainSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('跟随双链深度')
-      .setDesc('0 = 只转当前笔记；1 = 连同直接链接到的笔记一起生成；最多 3。超出深度的链接指回 Obsidian。')
+      .setDesc(
+        '0 = 只转当前笔记；1 = 连同直接链接到的笔记一起生成；最多 3。超出深度的链接指回 Obsidian。'
+      )
       .addSlider(slider =>
         slider
           .setLimits(0, 3, 1)
@@ -91,35 +95,29 @@ export class DenseExplainSettingTab extends PluginSettingTab {
           })
       );
 
-    new Setting(containerEl)
-      .setName('配色')
-      .addDropdown(dropdown => {
-        for (const skin of SKIN_OPTIONS) dropdown.addOption(skin, skin);
-        dropdown.setValue(this.plugin.settings.skin).onChange(async value => {
-          this.plugin.settings.skin = value;
-          await this.plugin.saveSettings();
-        });
+    new Setting(containerEl).setName('配色').addDropdown(dropdown => {
+      for (const skin of SKIN_OPTIONS) dropdown.addOption(skin, skin);
+      dropdown.setValue(this.plugin.settings.skin).onChange(async value => {
+        this.plugin.settings.skin = value;
+        await this.plugin.saveSettings();
       });
+    });
 
-    new Setting(containerEl)
-      .setName('明暗')
-      .addDropdown(dropdown => {
-        for (const mode of MODE_OPTIONS) dropdown.addOption(mode, mode);
-        dropdown.setValue(this.plugin.settings.mode).onChange(async value => {
-          this.plugin.settings.mode = value;
-          await this.plugin.saveSettings();
-        });
+    new Setting(containerEl).setName('明暗').addDropdown(dropdown => {
+      for (const mode of MODE_OPTIONS) dropdown.addOption(mode, mode);
+      dropdown.setValue(this.plugin.settings.mode).onChange(async value => {
+        this.plugin.settings.mode = value;
+        await this.plugin.saveSettings();
       });
+    });
 
-    new Setting(containerEl)
-      .setName('组件风格')
-      .addDropdown(dropdown => {
-        for (const style of STYLE_OPTIONS) dropdown.addOption(style, style);
-        dropdown.setValue(this.plugin.settings.style).onChange(async value => {
-          this.plugin.settings.style = value;
-          await this.plugin.saveSettings();
-        });
+    new Setting(containerEl).setName('组件风格').addDropdown(dropdown => {
+      for (const style of STYLE_OPTIONS) dropdown.addOption(style, style);
+      dropdown.setValue(this.plugin.settings.style).onChange(async value => {
+        this.plugin.settings.style = value;
+        await this.plugin.saveSettings();
       });
+    });
 
     new Setting(containerEl)
       .setName('渲染公式')
@@ -141,14 +139,12 @@ export class DenseExplainSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl)
-      .setName('生成后自动打开')
-      .addToggle(toggle =>
-        toggle.setValue(this.plugin.settings.openAfterBuild).onChange(async value => {
-          this.plugin.settings.openAfterBuild = value;
-          await this.plugin.saveSettings();
-        })
-      );
+    new Setting(containerEl).setName('生成后自动打开').addToggle(toggle =>
+      toggle.setValue(this.plugin.settings.openAfterBuild).onChange(async value => {
+        this.plugin.settings.openAfterBuild = value;
+        await this.plugin.saveSettings();
+      })
+    );
 
     new Setting(containerEl)
       .setName('保留上次生成的文件')

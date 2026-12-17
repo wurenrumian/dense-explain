@@ -1,24 +1,40 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
-import { execFile } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { existsSync, statSync } from 'node:fs';
-import os from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
+import { statSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { analyzeMdxSource, countBySeverity } from '../template/src/model/validate-content.js';
-import { normalizeSkin, normalizeStyle } from '../template/src/model/skins.js';
+import { analyzeMdxSource, countBySeverity } from '../lib/model/validate-content.js';
+import { normalizeSkin, normalizeStyle } from '../lib/model/skins.js';
+import { markdownToScrollMdx } from '../lib/core/compile.js';
+import { findBrowser as findSharedBrowser } from '../lib/core/browser.js';
 import { liveStateFile } from './live-state.mjs';
+import { buildStandalonePage } from './runtime-path.mjs';
+import {
+  isMermaidInput,
+  mermaidPreviewSource,
+  splitFrontmatter,
+  wrapFixtureSource
+} from './wrap.mjs';
+import { captureScreenshot } from './cdp.mjs';
+
+export {
+  captureScreenshot,
+  isMermaidInput,
+  mermaidPreviewSource,
+  splitFrontmatter,
+  wrapFixtureSource
+};
+
+export function findBrowser(explicit = null) {
+  return findSharedBrowser({ explicit, includeEdge: true, checkEnv: true });
+}
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = path.join(packageRoot, 'bin', 'cli.mjs');
-
-// Same shape the CLI expects for .md sources: frontmatter is metadata, not
-// page content. MDX itself has no frontmatter, so a leading block would render
-// as a stray rule and text — a fragment author naturally writes it anyway.
-const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+const execFileAsync = promisify(execFile);
 
 const VALUE_FLAGS = new Set([
   '-o',
@@ -51,121 +67,6 @@ const BOOLEAN_FLAGS = new Set([
   '--version',
   '-v'
 ]);
-
-const execFileAsync = promisify(execFile);
-
-/**
- * Splits a leading YAML-ish frontmatter block from the body. Only blocks that
- * actually contain `key: value` lines are treated as frontmatter, so a
- * document starting with a `---` thematic break is left alone.
- */
-export function splitFrontmatter(source) {
-  const text = source.replace(/^\uFEFF/, '');
-  const match = text.match(FRONTMATTER_RE);
-  if (!match) return { meta: {}, body: text };
-  const meta = {};
-  for (const line of match[1].split(/\r?\n/)) {
-    const pair = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
-    if (pair) meta[pair[1]] = pair[2].replace(/^["']|["']$/g, '').trim();
-  }
-  if (!Object.keys(meta).length) return { meta: {}, body: text };
-  return { meta, body: text.slice(match[0].length) };
-}
-
-/**
- * Blank out fenced code blocks for tag detection, so a documented sample
- * (`<ScrollSection>` inside a fence) does not change the wrapper choice.
- */
-function maskFencedBlocks(source) {
-  let fence = null;
-  return source
-    .split('\n')
-    .map(line => {
-      const marker = line.match(/^\s*(`{3,}|~{3,})/);
-      if (fence) {
-        if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = null;
-        return '';
-      }
-      if (marker) {
-        fence = marker[1];
-        return '';
-      }
-      return line;
-    })
-    .join('\n');
-}
-
-function escapeAttr(value) {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-}
-
-/**
- * Wraps an arbitrary fragment in the real scroll carrier.
- *
- * A full `<ScrollDocument>` is returned untouched. A fragment of bare
- * components or prose gets a header (unless it already has one) and, unless it
- * already starts sections of its own, a plain `ScrollSection` with id
- * `preview` (a stable range for `--png-selector "#preview"`). The point is to
- * keep the fragment inside the same reading column, section rhythm and theme
- * as a real page — an isolated component sandbox would lie about the final
- * look.
- *
- * The header title comes from frontmatter `title:`, then the fragment's own
- * `<ScrollHeader>`, then the file name.
- */
-export function wrapFixtureSource(source, { fallbackTitle = 'Preview' } = {}) {
-  const { meta, body } = splitFrontmatter(source);
-  const trimmed = body.trim();
-  const fallback = (meta.title || '').trim() || fallbackTitle;
-
-  const analysis = analyzeMdxSource(trimmed);
-  if (analysis.carrier === 'scroll') {
-    return {
-      source: `${trimmed}\n`,
-      title: analysis.title || fallback,
-      fragment: false
-    };
-  }
-
-  const visible = maskFencedBlocks(trimmed);
-  const hasHeader = /<ScrollHeader\b/.test(visible);
-  const hasSection = /<ScrollSection\b/.test(visible);
-  const header = hasHeader ? '' : `  <ScrollHeader title="${escapeAttr(fallback)}" />\n`;
-  const content = hasSection
-    ? `\n${trimmed}\n`
-    : `  <ScrollSection id="preview">\n\n${trimmed}\n\n  </ScrollSection>\n`;
-  return {
-    source: `<ScrollDocument>\n${header}${content}</ScrollDocument>\n`,
-    title: fallback,
-    fragment: true
-  };
-}
-
-/** `.mmd` / `.mermaid` are accepted directly by preview and the live server. */
-export function isMermaidInput(file) {
-  return ['.mmd', '.mermaid'].includes(path.extname(file).toLowerCase());
-}
-
-/**
- * Wraps raw Mermaid source in the real reading carrier as a single diagram.
- * The chart is passed as a JSON string expression so quotes, backticks and
- * `${...}` in labels survive MDX/JSX without touching the diagram source.
- */
-export function mermaidPreviewSource(source, { fallbackTitle = 'Mermaid' } = {}) {
-  const title = (fallbackTitle || 'Mermaid').trim() || 'Mermaid';
-  const chart = source.replace(/^\uFEFF/, '');
-  return {
-    source:
-      `<ScrollDocument>\n` +
-      `  <ScrollHeader title="${escapeAttr(title)}" />\n` +
-      `  <ScrollSection id="preview">\n` +
-      `    <Mermaid title="${escapeAttr(title)}" chart={${JSON.stringify(chart)}} />\n` +
-      `  </ScrollSection>\n` +
-      `</ScrollDocument>\n`,
-    title,
-    fragment: true
-  };
-}
 
 function printUsage() {
   console.log(`Usage: npx dense-explain preview <input.mdx|input.md|input.mmd|input.mermaid> [options]
@@ -247,10 +148,6 @@ function parseArgs(argv) {
     pngWidth: 1440,
     pngHeight: 1000,
     pngWait: 5000,
-    // A range capture cropped to the element's exact box puts its bottom
-    // border (or box-shadow) on the final pixel row, where it looks clipped
-    // once the PNG is scaled. Leave breathing room by default; --png-pad 0
-    // restores the tight crop.
     pngPad: 16,
     pngSelector: null,
     pngSection: null,
@@ -332,22 +229,6 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-/** Runs the packaged CLI (this same package) and buffers its output. */
-function runCli(cliArgs) {
-  return new Promise(resolve => {
-    const child = spawn(process.execPath, [cliPath, ...cliArgs], {
-      cwd: packageRoot,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    });
-    let output = '';
-    child.stdout.on('data', chunk => (output += chunk));
-    child.stderr.on('data', chunk => (output += chunk));
-    child.on('error', error => resolve({ code: 1, output: String(error) }));
-    child.on('close', code => resolve({ code: code ?? 1, output }));
-  });
-}
-
 function openInBrowser(file) {
   const [command, args] =
     process.platform === 'win32'
@@ -385,11 +266,6 @@ async function liveAlive(url) {
   }
 }
 
-/**
- * Reuses the machine's background server, or starts one with `serve --detach`.
- * The CLI owns both sides, so callers never need to know the port or speak
- * HTTP themselves.
- */
 async function ensureLiveServer(options) {
   const existing = await readLiveState();
   if (existing?.url && (await liveAlive(existing.url))) return existing;
@@ -427,11 +303,6 @@ async function postLive(url, route, body) {
   return { response, result };
 }
 
-/**
- * `--live` path: ask the warm server to render or capture this document.
- * Output is a URL / PNG path, not a single-file HTML; delivery still uses the
- * non-live path.
- */
 async function runLive(options, input) {
   if (options.output || options.outDir) {
     fail('--live returns a preview URL; drop -o/--out-dir, or omit --live to build HTML.');
@@ -439,8 +310,6 @@ async function runLive(options, input) {
   const cwd = process.cwd();
   const relative = path.relative(cwd, input);
   const label = relative.startsWith('..') ? input : relative.split(path.sep).join('/');
-  // One session per document: a shared machine-wide server keeps each agent's
-  // temporary wrapped source apart.
   const session = createHash('sha1').update(input).digest('hex').slice(0, 12);
 
   const state = await ensureLiveServer(options);
@@ -498,393 +367,6 @@ async function runLive(options, input) {
   return 0;
 }
 
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-/**
- * Locates an installed Chrome/Edge. No browser is bundled: the command uses an
- * explicit `--browser`, `CHROME_PATH`, or the standard install locations.
- */
-export function findBrowser(explicit = null) {
-  const candidates = [];
-  if (explicit) candidates.push(path.resolve(explicit));
-  if (process.env.CHROME_PATH) candidates.push(process.env.CHROME_PATH);
-  const env = process.env;
-  if (process.platform === 'win32') {
-    const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(Boolean);
-    for (const root of roots) {
-      candidates.push(path.join(root, 'Google/Chrome/Application/chrome.exe'));
-      candidates.push(path.join(root, 'Microsoft/Edge/Application/msedge.exe'));
-    }
-  } else if (process.platform === 'darwin') {
-    candidates.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
-    candidates.push('/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge');
-  } else {
-    const names = [
-      'google-chrome',
-      'google-chrome-stable',
-      'chromium',
-      'chromium-browser',
-      'microsoft-edge'
-    ];
-    for (const dir of (env.PATH || '').split(path.delimiter)) {
-      for (const name of names) candidates.push(path.join(dir, name));
-    }
-  }
-  return candidates.find(file => file && existsSync(file)) || null;
-}
-
-/**
- * Minimal Chrome DevTools Protocol client over the standard WebSocket. It is
- * only used for screenshots; no browser-control dependency is installed.
- */
-class CdpConnection {
-  constructor(socket) {
-    this.socket = socket;
-    this.nextId = 0;
-    this.pending = new Map();
-    this.waiters = [];
-    socket.addEventListener('message', event => {
-      const message = JSON.parse(event.data);
-      if (message.id) {
-        const pending = this.pending.get(message.id);
-        if (!pending) return;
-        this.pending.delete(message.id);
-        if (message.error) pending.reject(new Error(message.error.message));
-        else pending.resolve(message.result);
-        return;
-      }
-      if (!message.method) return;
-      for (const waiter of [...this.waiters]) {
-        if (waiter.method !== message.method) continue;
-        if (waiter.sessionId && waiter.sessionId !== message.sessionId) continue;
-        this.waiters.splice(this.waiters.indexOf(waiter), 1);
-        waiter.resolve(message.params);
-      }
-    });
-    socket.addEventListener('close', () => {
-      for (const pending of this.pending.values()) {
-        pending.reject(new Error('CDP connection closed'));
-      }
-      this.pending.clear();
-    });
-  }
-
-  static async connect(url, timeoutMs = 10000) {
-    const socket = new WebSocket(url);
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('CDP connection timed out')), timeoutMs);
-      socket.addEventListener(
-        'open',
-        () => {
-          clearTimeout(timer);
-          resolve();
-        },
-        { once: true }
-      );
-      socket.addEventListener(
-        'error',
-        () => {
-          clearTimeout(timer);
-          reject(new Error('CDP connection failed'));
-        },
-        { once: true }
-      );
-    });
-    return new CdpConnection(socket);
-  }
-
-  send(method, params = {}, sessionId) {
-    const id = (this.nextId += 1);
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`CDP timeout: ${method}`));
-      }, 30000);
-      this.pending.set(id, {
-        resolve: value => {
-          clearTimeout(timer);
-          resolve(value);
-        },
-        reject: error => {
-          clearTimeout(timer);
-          reject(error);
-        }
-      });
-      const payload = { id, method, params };
-      if (sessionId) payload.sessionId = sessionId;
-      this.socket.send(JSON.stringify(payload));
-    });
-  }
-
-  waitFor(method, sessionId, timeoutMs = 20000) {
-    return new Promise((resolve, reject) => {
-      const waiter = { method, sessionId, resolve };
-      this.waiters.push(waiter);
-      setTimeout(() => {
-        const index = this.waiters.indexOf(waiter);
-        if (index >= 0) {
-          this.waiters.splice(index, 1);
-          reject(new Error(`Timed out waiting for ${method}`));
-        }
-      }, timeoutMs);
-    });
-  }
-
-  close() {
-    this.socket.close();
-  }
-}
-
-/** Polls the profile's DevToolsActivePort file until Chrome is listening. */
-async function waitForDevTools(profile, child, getDetails = () => '', timeoutMs = 30000) {
-  const portFile = path.join(profile, 'DevToolsActivePort');
-  const deadline = Date.now() + timeoutMs;
-  const suffix = () => {
-    const details = getDetails();
-    return details ? `: ${details}` : '';
-  };
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null)
-      throw new Error(`Chrome exited before exposing its debugging port${suffix()}`);
-    try {
-      const lines = (await readFile(portFile, 'utf8')).trim().split('\n');
-      if (lines[0] && lines[1]) return { port: Number(lines[0]), wsPath: lines[1] };
-    } catch {
-      // Not written yet.
-    }
-    await delay(50);
-  }
-  throw new Error(`Chrome did not expose its debugging port within ${timeoutMs}ms${suffix()}`);
-}
-
-async function evaluate(cdp, sessionId, expression, awaitPromise = false) {
-  const { result, exceptionDetails } = await cdp.send(
-    'Runtime.evaluate',
-    { expression, awaitPromise, returnByValue: true },
-    sessionId
-  );
-  if (exceptionDetails) throw new Error(exceptionDetails.text || 'Page evaluation failed');
-  return result.value;
-}
-
-/** The JS expression that resolves the capture target (page, selector, section). */
-function targetExpression(section, selector) {
-  if (section) {
-    const wanted = JSON.stringify(section);
-    return `(() => {
-      const sections = Array.from(document.querySelectorAll('.continuous-section'));
-      const heading = node => node.querySelector('h2');
-      return sections.find(node => heading(node) && heading(node).textContent.trim() === ${wanted})
-        || sections.find(node => heading(node) && heading(node).textContent.trim().includes(${wanted}))
-        || null;
-    })()`;
-  }
-  if (selector) return `document.querySelector(${JSON.stringify(selector)})`;
-  return 'document.documentElement';
-}
-
-/**
- * Waits until the page has actually mounted before measuring/capturing.
- *
- * This is the part an agent's own screenshot usually gets wrong: the HTML shell
- * exists immediately, React mounts after the script runs, and webfonts settle
- * later still. Waiting on `.continuous-document` plus `document.fonts.ready`
- * turns "sometimes blank" into a deterministic image.
- */
-async function waitForRender(cdp, sessionId, waitMs, section, selector) {
-  const deadline = Date.now() + waitMs;
-  while (Date.now() < deadline) {
-    if (await evaluate(cdp, sessionId, "Boolean(document.querySelector('.continuous-document'))")) {
-      break;
-    }
-    await delay(100);
-  }
-  const mounted = await evaluate(
-    cdp,
-    sessionId,
-    "Boolean(document.querySelector('.continuous-document'))"
-  );
-  if (!mounted) throw new Error(`Page did not render within ${waitMs}ms`);
-
-  await Promise.race([
-    evaluate(cdp, sessionId, 'document.fonts.ready.then(() => true)', true).catch(() => {}),
-    // Cap the font wait: a blocked font CDN must not add the full --png-wait
-    // to every capture. The fallback stack is already painted by then.
-    delay(Math.min(waitMs, 2500))
-  ]);
-
-  if (section || selector) {
-    const target = targetExpression(section, selector);
-    const targetDeadline = Date.now() + waitMs;
-    while (Date.now() < targetDeadline) {
-      if (await evaluate(cdp, sessionId, `Boolean(${target})`)) break;
-      await delay(100);
-    }
-  }
-
-  // Two frames flush layout, paint and the entry animations before the shot.
-  await evaluate(
-    cdp,
-    sessionId,
-    'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
-    true
-  );
-}
-
-async function readMetrics(cdp, sessionId, { section, selector, pad }) {
-  return evaluate(
-    cdp,
-    sessionId,
-    `(() => {
-      const target = ${targetExpression(section, selector)};
-      if (!target) return { missing: true };
-      const rect = target.getBoundingClientRect();
-      const wholePage = target === document.documentElement;
-      const viewportWidth = window.innerWidth;
-      const pageHeight = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-      // The shell's .continuous-page has min-height:100dvh, so scrollHeight is
-      // the viewport height even for a short fragment. Crop the full-page shot
-      // to the document's real bottom plus the page's bottom padding instead,
-      // so agents get the natural size without tuning --png-height.
-      let naturalHeight = pageHeight;
-      const documentNode = document.querySelector('.continuous-document');
-      const pageNode = document.querySelector('.continuous-page');
-      if (documentNode && pageNode) {
-        const paddingBottom = Number.parseFloat(getComputedStyle(pageNode).paddingBottom) || 0;
-        const bottom =
-          documentNode.getBoundingClientRect().bottom + window.scrollY + paddingBottom;
-        naturalHeight = Math.min(pageHeight, Math.max(1, Math.ceil(bottom)));
-      }
-      return {
-        x: wholePage ? 0 : Math.max(0, Math.floor(rect.left + window.scrollX) - ${pad}),
-        y: wholePage ? 0 : Math.max(0, Math.floor(rect.top + window.scrollY) - ${pad}),
-        width: wholePage ? viewportWidth : Math.ceil(rect.width) + ${pad} * 2,
-        height: wholePage ? naturalHeight : Math.ceil(rect.height) + ${pad} * 2
-      };
-    })()`
-  );
-}
-
-/**
- * Screenshots the built page with headless Chrome/Edge via CDP.
- *
- * The default captures the whole page (auto height); `--png-selector` and
- * `--png-section` clip to one element, which is what an agent wants when it
- * only needs to inspect a single component or section.
- */
-export async function captureScreenshot({
-  browser,
-  html,
-  png,
-  width,
-  height,
-  waitMs,
-  selector,
-  section,
-  pad
-}) {
-  // `html` is either a built file (preview) or a live http URL (serve).
-  const target = /^https?:/i.test(html) ? html : pathToFileURL(html).href;
-  if (typeof WebSocket !== 'function') {
-    throw new Error(
-      `Screenshots need Node 22+ (global WebSocket); this process is Node ${process.versions.node}.`
-    );
-  }
-  const profile = await mkdtemp(path.join(os.tmpdir(), 'dense-explain-preview-'));
-  let chromeErrors = '';
-  const child = spawn(
-    browser,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--hide-scrollbars',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${profile}`,
-      'about:blank'
-    ],
-    { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true }
-  );
-  child.stderr?.setEncoding('utf8');
-  child.stderr?.on('data', chunk => {
-    if (chromeErrors.length < 4000) chromeErrors += chunk;
-  });
-
-  let cdp = null;
-  try {
-    const { port, wsPath } = await waitForDevTools(profile, child, () => {
-      const details = chromeErrors.replace(/\s+/g, ' ').trim();
-      return details ? details.slice(-500) : '';
-    });
-    cdp = await CdpConnection.connect(`ws://127.0.0.1:${port}${wsPath}`);
-
-    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
-    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
-    await cdp.send('Page.enable', {}, sessionId);
-    // New headless ignores --window-size for the page viewport; set it
-    // explicitly so --png-width/--png-height (and media queries) are reliable.
-    await cdp.send(
-      'Emulation.setDeviceMetricsOverride',
-      { width, height, deviceScaleFactor: 1, mobile: false },
-      sessionId
-    );
-
-    // Wait for the navigation to commit (the new JS context exists) but not for
-    // Page.loadEventFired: that waits for every subresource, including a remote
-    // webfont stylesheet, which can stall for many seconds while React has
-    // already mounted.
-    const navigated = cdp.waitFor('Page.frameNavigated', sessionId, 20000);
-    await cdp.send('Page.navigate', { url: target }, sessionId);
-    await navigated.catch(() => {});
-    await waitForRender(cdp, sessionId, waitMs, section, selector);
-    const metrics = await readMetrics(cdp, sessionId, { section, selector, pad });
-    if (metrics.missing) {
-      if (section) {
-        const titles = await evaluate(
-          cdp,
-          sessionId,
-          "Array.from(document.querySelectorAll('.continuous-section h2')).map(node => node.textContent.trim())"
-        );
-        throw new Error(
-          `No section titled "${section}". Sections: ${
-            titles.length ? titles.join(' / ') : '(none; use --png-selector "#preview")'
-          }`
-        );
-      }
-      throw new Error(`No element matches selector "${selector}"`);
-    }
-    if (metrics.height > 16000) {
-      throw new Error(
-        `Screenshot would be ${metrics.height}px tall (limit 16000); use --png-section or --png-selector to capture a range`
-      );
-    }
-
-    const { data } = await cdp.send(
-      'Page.captureScreenshot',
-      {
-        format: 'png',
-        captureBeyondViewport: true,
-        clip: { x: metrics.x, y: metrics.y, width: metrics.width, height: metrics.height, scale: 1 }
-      },
-      sessionId
-    );
-    await mkdir(path.dirname(png), { recursive: true });
-    await writeFile(png, Buffer.from(data, 'base64'));
-    return statSync(png).size;
-  } finally {
-    try {
-      if (cdp) await cdp.send('Browser.close');
-    } catch {
-      // Chrome may already be gone.
-    }
-    if (cdp) cdp.close();
-    child.kill();
-    await delay(100);
-    await rm(profile, { recursive: true, force: true }).catch(() => {});
-  }
-}
-
 async function runPreview(argv) {
   const options = parseArgs(argv);
   if (options.version) {
@@ -934,9 +416,7 @@ async function runPreview(argv) {
     title = wrapped.title;
     fragment = wrapped.fragment;
   } else if (ext === '.md') {
-    // The converter always emits a full ScrollDocument, so no wrapper is needed.
-    const { convertMarkdownToScroll } = await import('../template/src/model/convert-markdown.js');
-    source = convertMarkdownToScroll(raw, {
+    source = markdownToScrollMdx(raw, {
       fallbackTitle: path.basename(input, ext),
       plain: options.plain
     });
@@ -995,37 +475,29 @@ async function runPreview(argv) {
     return 1;
   }
 
-  await mkdir(path.dirname(output), { recursive: true });
-  const tempContent = path.join(
-    inputDir,
-    `.dense-explain-preview-${process.pid}-${Date.now()}.mdx`
-  );
-  await writeFile(tempContent, source, 'utf8');
-
-  const cliArgs = [
-    tempContent,
-    '-o',
-    output,
-    '--json',
-    '--no-validate',
-    options.inline ? '--inline-assets' : '--link-assets'
-  ];
-  if (skin) cliArgs.push('--skin', skin);
-  if (style) cliArgs.push('--style', style);
-  if (options.defaultMode) cliArgs.push('--default-mode', options.defaultMode);
-  if (options.plain) cliArgs.push('--plain');
+  if (options.keep) {
+    const kept = path.join(inputDir, `.dense-explain-preview-${process.pid}-${Date.now()}.mdx`);
+    await writeFile(kept, source, 'utf8');
+    console.error(`Kept wrapped preview source: ${kept}`);
+  }
 
   const started = Date.now();
-  let build;
+  let bytes;
   try {
-    build = await runCli(cliArgs);
-  } finally {
-    if (!options.keep) await rm(tempContent, { force: true });
-    else console.error(`Kept wrapped preview source: ${tempContent}`);
-  }
-  const ms = Date.now() - started;
-
-  if (build.code !== 0) {
+    const built = await buildStandalonePage({
+      source,
+      baseDir: inputDir,
+      output,
+      title,
+      analysis,
+      plain: options.plain,
+      inlineAssets: options.inline,
+      skin,
+      style,
+      defaultMode: options.defaultMode
+    });
+    bytes = built.bytes;
+  } catch (error) {
     if (options.json) {
       process.stdout.write(
         `${JSON.stringify(
@@ -1036,19 +508,18 @@ async function runPreview(argv) {
             title,
             fragment,
             diagnostics: analysis.diagnostics,
-            buildLog: build.output
+            error: error.message
           },
           null,
           2
         )}\n`
       );
     }
-    console.error(build.output.trim());
-    console.error(`Preview build failed (exit ${build.code}).`);
+    console.error(`Preview build failed: ${error.message}`);
     return 1;
   }
+  const ms = Date.now() - started;
 
-  const bytes = (await stat(output)).size;
   const png = options.png
     ? options.pngOutput
       ? path.resolve(options.pngOutput)
@@ -1142,7 +613,7 @@ async function runPreview(argv) {
   } else {
     if (warningCount) printDiagnostics(analysis.diagnostics);
     console.log(
-      `${fragment ? 'Fragment' : 'Document'} preview: ${output}  (${formatBytes(bytes)}, ${(ms / 1000).toFixed(1)}s${errorCount ? `, ${errorCount} validation error(s) ignored` : ''})`
+      `${fragment ? 'Fragment' : 'Document'} preview: ${output}  (${formatBytes(bytes)}, ${(ms / 1000).toFixed(2)}s${errorCount ? `, ${errorCount} validation error(s) ignored` : ''})`
     );
     console.log(`file:///${output.replace(/\\/g, '/')}`);
     if (png) {
@@ -1160,10 +631,6 @@ async function runPreview(argv) {
   return 0;
 }
 
-/**
- * Entry point used by `dense-explain preview` (and the repo's npm script).
- * Never throws: usage/IO errors become a message and exit code 1.
- */
 export async function previewCommand(argv) {
   try {
     return await runPreview(argv);

@@ -11,15 +11,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Platform } from 'obsidian';
+import { RUNTIME_ALL_FILES } from '../../../src/core/compile.js';
 import { chromeCandidates, findChrome } from './open/browser.js';
 import { compileNote, compileMdxNote, hasEsmModuleLines } from './render/pipeline.js';
 import { explainCompileError } from './build/error-context.js';
 import { isNote } from './vault/lookup.js';
 
-const RUNTIME_FILES = ['lite', 'mermaid', 'math', 'full'].flatMap(flavour => [
-  path.join(flavour, 'runtime.js'),
-  path.join(flavour, 'runtime.css')
-]);
+const RUNTIME_FILES = RUNTIME_ALL_FILES;
 
 async function exists(file) {
   try {
@@ -55,7 +53,7 @@ export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, ou
     missing.length ? 'fail' : 'ok',
     missing.length
       ? `缺少 ${missing.join('、')}`
-      : `lite / mermaid / math / full 四份都在 ${runtimeRoot}（插件目录 ${pluginDir}）`,
+      : `core / math / pele 渲染器就绪：${runtimeRoot}（插件目录 ${pluginDir}）`,
     '插件目录缺少 runtime/，重新安装插件（或运行 npm run build:plugin 后复制 dist）。'
   );
 
@@ -80,7 +78,13 @@ export async function runDiagnostics({ app, settings, pluginDir, runtimeRoot, ou
 
   const chrome = findChrome(settings);
   if (settings.browser === 'default') {
-    add('browser', '浏览器', 'ok', '使用系统默认浏览器打开', 'Chrome 才有 Gemini 侧栏，改设置里的「打开 HTML 的浏览器」为 Chrome。');
+    add(
+      'browser',
+      '浏览器',
+      'ok',
+      '使用系统默认浏览器打开',
+      'Chrome 才有 Gemini 侧栏，改设置里的「打开 HTML 的浏览器」为 Chrome。'
+    );
   } else if (chrome) {
     add('browser', '浏览器', 'ok', chrome);
   } else {

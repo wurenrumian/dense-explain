@@ -21,6 +21,9 @@ if (!fs.existsSync(path.join(dist, 'main.js'))) {
 }
 
 fs.mkdirSync(target, { recursive: true });
+// Replace runtime/ cleanly so retired layouts do not linger alongside current
+// files; user settings (`data.json`) live at `target/data.json` and stay intact.
+fs.rmSync(path.join(target, 'runtime'), { recursive: true, force: true });
 fs.cpSync(dist, target, { recursive: true });
 console.log(`已安装到 ${target}`);
 console.log('在 Obsidian 里：设置 → 第三方插件 → 关闭安全模式 → 启用 Dense Explain');

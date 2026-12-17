@@ -1,11 +1,10 @@
 /**
- * Obsidian callouts (`> [!note] Title`, `> [!quote] Author`) -> components.
+ * Callout blocks (`> [!note] Title`, `> [!quote] Author`) -> scroll components.
  *
- * The Markdown converter wraps every plain `>` block in `<Quote>`, which is
- * also how Obsidian's quote callout should look. Other callout types become
- * `<Callout>` with the four tones the component supports; the remaining
- * Obsidian aliases map onto those tones. Content keeps ordinary Markdown (and
- * math / wikilinks, which are rewritten before this pass runs).
+ * Shared between the CLI and the Obsidian plugin: `> [!quote]` / `> [!cite]`
+ * become `<Quote author=...>`, and other callout types map onto `<Callout>`'s
+ * four tones (`info` / `success` / `warn` / `danger`). Inner content keeps
+ * ordinary Markdown (and math / links rewritten before this pass runs).
  */
 
 import { maskCode } from './code-mask.js';

@@ -47,11 +47,12 @@ export class OnboardingModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass('de-onboarding');
-    contentEl.createEl('h2', { text: this.options.firstRun ? 'Dense Explain 已就绪' : 'Dense Explain 自检' });
+    contentEl.createEl('h2', {
+      text: this.options.firstRun ? 'Dense Explain 已就绪' : 'Dense Explain 自检'
+    });
     contentEl.createEl('p', {
       cls: 'de-intro',
-      text:
-        '插件把当前笔记转成 Dense Explain 页面，并在 Chrome 里打开——这样浏览器的 AI 侧栏就能读到你正在看的内容。下面是这台机器上的环境检查。'
+      text: '插件把当前笔记转成 Dense Explain 页面，并在 Chrome 里打开——这样浏览器的 AI 侧栏就能读到你正在看的内容。下面是这台机器上的环境检查。'
     });
 
     const loading = contentEl.createEl('p', { text: '检查中…' });
@@ -147,7 +148,8 @@ export class CleanupModal extends Modal {
   }
 }
 
-export class FailureModal extends Modal {  constructor(app, { title, message, details }) {
+export class FailureModal extends Modal {
+  constructor(app, { title, message, details }) {
     super(app);
     this.title = title;
     this.message = message;
@@ -166,7 +168,10 @@ export class FailureModal extends Modal {  constructor(app, { title, message, de
       details.createEl('pre', { cls: 'de-details', text: String(this.details) });
     }
     new Setting(contentEl).addButton(button =>
-      button.setButtonText('关闭').setCta().onClick(() => this.close())
+      button
+        .setButtonText('关闭')
+        .setCta()
+        .onClick(() => this.close())
     );
   }
 

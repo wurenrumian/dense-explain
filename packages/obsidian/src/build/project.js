@@ -15,7 +15,7 @@ import {
   compileMdxNote,
   hasEsmModuleLines,
   buildPage,
-  runtimeFlavour
+  runtimeFilesForFeatures
 } from '../render/pipeline.js';
 import { slugifyHeading, stripInlineMarkdown } from '../../../../src/model/convert-markdown.js';
 import {
@@ -23,15 +23,25 @@ import {
   stripObsidianComments,
   parseObsidianLink
 } from '../render/obsidian-syntax.js';
-import { maskCode } from '../render/code-mask.js';
+import { maskCode } from '../../../../src/core/code-mask.js';
+import { rewriteAssetSources } from '../../../../src/core/assets.js';
 import { rewriteStandardMarkdownLinks } from '../render/markdown-links.js';
-import { rewriteMdxAssetSources } from '../render/mdx-assets.js';
 import { slugForVaultPath, toVaultPath } from './slug.js';
 import { pageFingerprint, readFingerprint } from './page-meta.js';
 import { writeIndexPage } from './index-page.js';
 import { resolveFile, isNote, obsidianUri, fullPathFor } from '../vault/lookup.js';
 
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'bmp', 'ico']);
+const IMAGE_EXTENSIONS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'avif',
+  'svg',
+  'bmp',
+  'ico'
+]);
 const ATTACHMENT = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|pdf|mp3|mp4|wav|webm)$/i;
 
 /**
@@ -59,7 +69,7 @@ export async function buildProject({
   const defaults = { skin: settings.skin, mode: settings.mode, style: settings.style };
   const warnings = [];
   const pages = [];
-  const usedFlavours = new Set();
+  const usedRuntimeFiles = new Set();
   const queue = [{ file: entryFile, level: 0 }];
   const seen = new Set();
 
@@ -151,13 +161,13 @@ export async function buildProject({
         ? await compileMdxNote(prepared)
         : await compileNote(prepared, { plain: settings.plain, math: settings.math !== false });
 
-    const flavour = runtimeFlavour(compiled.features);
-    usedFlavours.add(flavour);
+    const { css, js } = runtimeFilesForFeatures(compiled.features);
+    for (const file of [...css, ...js]) usedRuntimeFiles.add(file);
     await fs.writeFile(
       pagePath,
       buildPage(compiled, {
         defaults,
-        runtimeHref: `runtime/${flavour}`,
+        runtimeHref: 'runtime',
         source: sourcePath,
         fingerprint
       })
@@ -167,8 +177,13 @@ export async function buildProject({
     log(`dense-explain: ${sourcePath} -> ${pagePath}`);
   }
 
-  for (const flavour of usedFlavours) {
-    await copyRuntime({ runtimeRoot, outDir, flavour, version: runtimeVersion });
+  if (usedRuntimeFiles.size) {
+    await copyRuntime({
+      runtimeRoot,
+      outDir,
+      files: [...usedRuntimeFiles],
+      version: runtimeVersion
+    });
   }
 
   if (settings.indexPage !== false) await writeIndexPage({ outDir });
@@ -202,9 +217,7 @@ function plainHeadingText(text) {
  * converter's H2 -> ScrollSection mapping and duplicate-heading suffixes.
  */
 function sectionSlugForBlock(markdown, blockId) {
-  const lines = String(markdown)
-    .replace(/\r\n/g, '\n')
-    .split('\n');
+  const lines = String(markdown).replace(/\r\n/g, '\n').split('\n');
   const fenceOpen = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
   const blockPattern = new RegExp(`(?:^|[ \\t])\\^${escapeRegex(blockId)}(?=[ \\t]|$)`);
   const counts = new Map();
@@ -301,15 +314,11 @@ async function collectBlockAnchors(app, markdown, sourcePath, sourceMarkdown) {
     const parsed = parseObsidianLink(match[1]);
     consider(parsed.target, parsed.subpath);
   }
-  for (const match of masked.matchAll(
-    /\]\((?:<([^<>\n]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
-  )) {
+  for (const match of masked.matchAll(/\]\((?:<([^<>\n]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g)) {
     const destination = parseDestination(match[1] ?? match[2]);
     consider(destination.pathPart, destination.subpath);
   }
-  for (const match of masked.matchAll(
-    /^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|(\S+))/gm
-  )) {
+  for (const match of masked.matchAll(/^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|(\S+))/gm)) {
     const destination = parseDestination(match[1] ?? match[2]);
     consider(destination.pathPart, destination.subpath);
   }
@@ -480,8 +489,7 @@ async function prepareMarkdown(markdown, ctx) {
 
   for (const item of pending) {
     const url = await ctx.assetUrl(item.file);
-    const alt =
-      item.label && !/^\d+(?:x\d+)?$/i.test(item.label) ? item.label : item.file.name;
+    const alt = item.label && !/^\d+(?:x\d+)?$/i.test(item.label) ? item.label : item.file.name;
     const markup = url
       ? item.embed && IMAGE_EXTENSIONS.has(item.file.extension)
         ? `![${alt}](${url})`
@@ -494,14 +502,16 @@ async function prepareMarkdown(markdown, ctx) {
   // Markdown link passes above, but Obsidian's reading view still resolves
   // their paths against the note. Copy those images into `_assets/` too so
   // the generated page shows the same figures.
-  out = await rewriteMdxAssetSources(out, {
-    resolve: async raw => {
-      if (!raw || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(raw)) return null;
-      const target = resolveVaultFile(raw, ctx.sourcePath);
-      if (!target || isNote(target) || !ATTACHMENT.test(target.name)) return null;
-      return ctx.assetUrl(target);
-    }
-  });
+  out = (
+    await rewriteAssetSources(out, {
+      resolveJsx: async ({ src: raw }) => {
+        if (!raw || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(raw)) return null;
+        const target = resolveVaultFile(raw, ctx.sourcePath);
+        if (!target || isNote(target) || !ATTACHMENT.test(target.name)) return null;
+        return ctx.assetUrl(target);
+      }
+    })
+  ).code;
 
   return stripBlockIds(out);
 }
@@ -518,22 +528,21 @@ function stripBlockIds(markdown) {
   return restore(stripped);
 }
 
-async function copyRuntime({ runtimeRoot, outDir, flavour, version = '0' }) {
-  const from = path.join(runtimeRoot, flavour);
-  const to = path.join(outDir, 'runtime', flavour);
+async function copyRuntime({ runtimeRoot, outDir, files, version = '0' }) {
+  const to = path.join(outDir, 'runtime');
   await fs.mkdir(to, { recursive: true });
-  // The renderer only changes when the bundled files change. The build writes a
-  // fingerprint next to them; using the plugin version instead would leave a
-  // stale runtime behind whenever the bundle changed without a version bump.
   const stamp =
-    (await fs.readFile(path.join(from, '.fingerprint'), 'utf8').catch(() => null)) ??
-    `${version}|${flavour}`;
-  if ((await fs.readFile(path.join(to, '.version'), 'utf8').catch(() => '')) === stamp) return;
-  for (const name of ['runtime.js', 'runtime.css']) {
-    const source = path.join(from, name);
+    (await fs.readFile(path.join(runtimeRoot, '.fingerprint'), 'utf8').catch(() => null)) ??
+    `v-${version}`;
+  const currentStamp = await fs.readFile(path.join(to, '.version'), 'utf8').catch(() => '');
+  const stale = currentStamp !== stamp;
+  for (const name of files) {
+    const source = path.join(runtimeRoot, name);
+    const target = path.join(to, name);
+    if (!stale && (await fs.stat(target).catch(() => null))) continue;
     const fresh = await fs.stat(source).catch(() => null);
     if (!fresh) throw new Error(`dense-explain runtime 缺失：${source}`);
-    await fs.copyFile(source, path.join(to, name));
+    await fs.copyFile(source, target);
   }
-  await fs.writeFile(path.join(to, '.version'), stamp);
+  if (stale) await fs.writeFile(path.join(to, '.version'), stamp);
 }

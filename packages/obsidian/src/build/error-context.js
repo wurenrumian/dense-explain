@@ -19,9 +19,7 @@ export function explainCompileError(error, markdown) {
   const mdxLine = error?.mdx && error?.line ? error.mdx.split('\n')[error.line - 1] : '';
   if (!mdxLine || !markdown) return { reason, noteLine: null, noteText: '' };
 
-  const candidates = (mdxLine.match(TOKEN) || [])
-    .sort((a, b) => b.length - a.length)
-    .slice(0, 4);
+  const candidates = (mdxLine.match(TOKEN) || []).sort((a, b) => b.length - a.length).slice(0, 4);
   const lines = String(markdown).split('\n');
   for (const candidate of candidates) {
     const index = lines.findIndex(line => line.includes(candidate));

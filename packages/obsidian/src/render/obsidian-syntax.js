@@ -16,7 +16,7 @@
  *    embed whose target is a file (image, PDF, audio), or null.
  */
 
-import { maskCode } from './code-mask.js';
+import { maskCode } from '../../../../src/core/code-mask.js';
 
 /**
  * Splits the inside of `[[...]]`.
@@ -84,7 +84,10 @@ export function rewriteObsidianSyntax(markdown, { resolveLink, resolveAsset } = 
     }
   );
   const restoreDefinitions = value =>
-    String(value).replace(/\u0000de-def-(\d+)\u0000/g, (whole, index) => definitions[Number(index)]);
+    String(value).replace(
+      /\u0000de-def-(\d+)\u0000/g,
+      (whole, index) => definitions[Number(index)]
+    );
   const links = [];
   const assets = [];
 
@@ -94,7 +97,7 @@ export function rewriteObsidianSyntax(markdown, { resolveLink, resolveAsset } = 
     const link = { ...parsed, embed };
     // An embed of a note (`![[Note]]`) is not transcluded: the page keeps the
     // section structure, so it degrades to a plain link to that page.
-    const replacement = embed ? resolveAsset?.(link) ?? resolveLink?.(link) : resolveLink?.(link);
+    const replacement = embed ? (resolveAsset?.(link) ?? resolveLink?.(link)) : resolveLink?.(link);
     if (replacement == null) return whole;
     if (embed && resolveAsset) assets.push(link);
     else links.push(link);

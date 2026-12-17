@@ -33,7 +33,8 @@ export async function writeIndexPage({ outDir }) {
 
   const rows = pages
     .map(
-      page => `      <li><a href="${encodeURI(page.name)}">${escape(page.title)}</a><span>${escape(page.source || '')}</span></li>`
+      page =>
+        `      <li><a href="${encodeURI(page.name)}">${escape(page.title)}</a><span>${escape(page.source || '')}</span></li>`
     )
     .join('\n');
 

@@ -42,7 +42,11 @@ export const NOTE_EXTENSIONS = ['md', 'mdx'];
 
 /** True when an extension belongs to a note the renderer can convert. */
 export function isNoteExtension(extension) {
-  return NOTE_EXTENSIONS.includes(String(extension || '').replace(/^\./, '').toLowerCase());
+  return NOTE_EXTENSIONS.includes(
+    String(extension || '')
+      .replace(/^\./, '')
+      .toLowerCase()
+  );
 }
 
 /** True when a file is a note the renderer can convert. */

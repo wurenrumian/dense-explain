@@ -1,12 +1,30 @@
 #!/usr/bin/env node
+/**
+ * Lightweight local preview server backed by the prebuilt modular runtime and
+ * on-demand `@mdx-js/mdx` compilation (zero Vite runtime overhead).
+ *
+ * Cold start is <50 ms, every request compiles in tens of milliseconds, and an
+ * SSE stream (`/events`) keeps the server alive while browser tabs stay open
+ * and triggers automatic reload when a watched document changes on disk.
+ */
+
 import { spawn } from 'node:child_process';
-import http from 'node:http';
+import fs from 'node:fs';
 import { mkdir, open, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises';
-import { statSync } from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyzeMdxSource, countBySeverity } from '../template/src/model/validate-content.js';
-import { normalizeSkin, normalizeStyle } from '../template/src/model/skins.js';
+import { analyzeMdxSource, countBySeverity } from '../lib/model/validate-content.js';
+import { normalizeSkin, normalizeStyle } from '../lib/model/skins.js';
+import { IMAGE_MIME_TYPES, rewriteAssetSourcesSync } from '../lib/core/assets.js';
+import { RUNTIME_ALL_FILES, compileMdxSource, markdownToScrollMdx } from '../lib/core/compile.js';
+import {
+  CLI_APPEARANCE_KEY,
+  CLI_LEGACY_APPEARANCE_KEY,
+  renderPageHtml
+} from '../lib/core/page-shell.js';
+import { liveStateFile, liveStateRoot } from './live-state.mjs';
+import { resolveRuntimeRoot } from './runtime-path.mjs';
 import {
   captureScreenshot,
   findBrowser,
@@ -14,11 +32,19 @@ import {
   mermaidPreviewSource,
   wrapFixtureSource
 } from './preview.mjs';
-import { liveStateFile, liveStateRoot } from './live-state.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const templateRoot = path.join(packageRoot, 'template');
-const SHELL_ENTRY_RE = /<script type="module" src="\/src\/main\.jsx"><\/script>/;
+const cliPath = path.join(packageRoot, 'bin', 'cli.mjs');
+const RUNTIME_ALLOWED = new Set(RUNTIME_ALL_FILES);
+
+const MIME = {
+  ...IMAGE_MIME_TYPES,
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.pdf': 'application/pdf',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm'
+};
 
 const VALUE_FLAGS = new Set([
   '--port',
@@ -32,12 +58,12 @@ const VALUE_FLAGS = new Set([
   '--idle',
   '--browser'
 ]);
+
 function printUsage() {
   console.log(`Usage: npx dense-explain serve [options]
 
-Starts a local, long-lived preview server. The first page pays the Vite
-pre-bundle cost; after that an edited document only costs its own MDX transform
-(tens of milliseconds), instead of rebuilding the whole page (~5s per call).
+Starts a local, lightweight preview server backed by the prebuilt modular
+runtime and on-demand MDX compilation (tens of milliseconds per render).
 Nothing leaves 127.0.0.1 and there is no token: same-user local tools are
 trusted, and the server refuses non-loopback hosts and cross-site requests.
 
@@ -51,9 +77,8 @@ trusted, and the server refuses non-loopback hosts and cross-site requests.
   --skin <id>                  Default palette baked into the shell
   --style <id>                 Default component style baked into the shell
   --default-mode <mode>        dark | light | system
-  --features <auto|text|full>  Renderers to keep (auto detects per document; text
-                               is fastest, full always bundles KaTeX and Pele)
-  --idle <10m|30s|0>           Shut down after this much inactivity (0 disables)
+  --features <auto|text|full>  Compatibility option (modular runtime loads addons on demand)
+  --idle <10m|30s|0>           Shut down after inactivity with no open tabs (0 disables)
   --browser <path>             Chrome/Edge binary for POST /shot
   --detach                     Start in the background (no terminal is kept),
                                write the state under the user's home
@@ -65,16 +90,15 @@ trusted, and the server refuses non-loopback hosts and cross-site requests.
   -h, --help                   Show this text
 
 Endpoints:
-  GET  /?doc=<path>            The real scroll page for a document (HMR enabled)
+  GET  /?doc=<path>            The real scroll page for a document (live reload enabled)
   POST /render {source|doc}    Wrap/validate a document; returns its preview URL
   POST /shot   {source|doc, selector?, section?}
                                Capture a PNG into the user state dir (shots/)
-  GET  /health                 pid, uptime and served documents
+  GET  /health                 pid, uptime, served documents and active tabs
   POST /close                  Shut the server down
 
-Relative images keep working for GET /?doc= (the page is served from the real
-file). POST /render writes fragments into the user state dir, so use it for
-self-contained snippets. Screenshots need Node 22+.`);
+Relative images keep working for GET /?doc= (served from the document's folder).
+Screenshots need Node 22+.`);
 }
 
 function fail(message) {
@@ -153,7 +177,6 @@ function parseArgs(argv) {
       continue;
     }
     if (arg.startsWith('-') && arg.length > 1) fail(`Unknown flag: ${arg}`);
-    // The only positional form is a document path, mirroring `preview <file>`.
     if (options.open) fail('Provide one initial document; use --open <file>.');
     options.open = arg;
   }
@@ -177,8 +200,8 @@ function parseArgs(argv) {
 }
 
 const MAX_BODY = 4 * 1024 * 1024;
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-/** A client-facing error carrying the status the HTTP layer should return. */
 class RequestError extends Error {
   constructor(status, message) {
     super(message);
@@ -201,13 +224,13 @@ function json(res, status, payload) {
 }
 
 function readBody(req) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve, rej) => {
     let size = 0;
     const chunks = [];
     req.on('data', chunk => {
       size += chunk.length;
       if (size > MAX_BODY) {
-        reject(413, `Request body exceeds ${MAX_BODY} bytes.`);
+        rej(new RequestError(413, `Request body exceeds ${MAX_BODY} bytes.`));
         req.destroy();
         return;
       }
@@ -219,10 +242,10 @@ function readBody(req) {
       try {
         resolve(JSON.parse(text));
       } catch {
-        reject(400, 'Request body must be JSON.');
+        rej(new RequestError(400, 'Request body must be JSON.'));
       }
     });
-    req.on('error', reject);
+    req.on('error', rej);
   });
 }
 
@@ -231,20 +254,15 @@ function assertDocument(file) {
   if (!['.mdx', '.md', '.mmd', '.mermaid'].includes(ext))
     reject(400, `Not an .mdx, .md, .mmd or .mermaid file: ${file}`);
   try {
-    statSync(file);
+    fs.statSync(file);
   } catch {
     reject(404, `Input does not exist: ${file}`);
   }
   return ext;
 }
 
-/** Session ids become file names, so keep them to a safe alphabet. */
 function sessionName(value) {
   return /^[A-Za-z0-9_-]{1,40}$/.test(value || '') ? value : 'default';
-}
-
-function docUrlFor(file) {
-  return `/@fs/${encodeURI(file.split(path.sep).join('/').replace(/^\/+/, ''))}`;
 }
 
 function hostAllowed(hostHeader, port) {
@@ -260,9 +278,6 @@ function hostAllowed(hostHeader, port) {
   return allowed.has(hostHeader.toLowerCase());
 }
 
-const cliPath = path.join(packageRoot, 'bin', 'cli.mjs');
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-
 async function readServerState(file) {
   try {
     return JSON.parse(await readFile(file, 'utf8'));
@@ -271,7 +286,6 @@ async function readServerState(file) {
   }
 }
 
-/** True when the advertised instance answers /health (reuse instead of respawn). */
 async function serverAlive(url, timeoutMs = 800) {
   if (!url) return false;
   const controller = new AbortController();
@@ -290,8 +304,8 @@ async function serverAlive(url, timeoutMs = 800) {
   }
 }
 
-function printServerState(state, json) {
-  if (json) {
+function printServerState(state, asJson) {
+  if (asJson) {
     process.stdout.write(
       `${JSON.stringify(
         {
@@ -311,12 +325,11 @@ function printServerState(state, json) {
   console.log(`Live preview: ${state.url}  (pid ${state.pid}, detached)`);
 }
 
-/** Stops the background instance advertised by server.json. */
-async function stopLiveServer(json) {
+async function stopLiveServer(asJson) {
   const stateFile = liveStateFile();
   const state = await readServerState(stateFile);
   if (!state) {
-    if (json) process.stdout.write(`${JSON.stringify({ ok: true, running: false }, null, 2)}\n`);
+    if (asJson) process.stdout.write(`${JSON.stringify({ ok: true, running: false }, null, 2)}\n`);
     else console.log('No running preview server.');
     return 0;
   }
@@ -327,14 +340,14 @@ async function stopLiveServer(json) {
       body: '{}'
     });
   } catch {
-    // The process may already be gone.
+    // Already stopped.
   }
   for (let i = 0; i < 50; i += 1) {
     if (!(await serverAlive(state.url))) break;
     await delay(100);
   }
   await rm(stateFile, { force: true }).catch(() => {});
-  if (json) {
+  if (asJson) {
     process.stdout.write(
       `${JSON.stringify({ ok: true, stopped: true, pid: state.pid }, null, 2)}\n`
     );
@@ -344,15 +357,15 @@ async function stopLiveServer(json) {
   return 0;
 }
 
-async function reportLiveServer(json) {
+async function reportLiveServer(asJson) {
   const state = await readServerState(liveStateFile());
   if (!state) {
-    if (json) process.stdout.write(`${JSON.stringify({ ok: true, running: false }, null, 2)}\n`);
+    if (asJson) process.stdout.write(`${JSON.stringify({ ok: true, running: false }, null, 2)}\n`);
     else console.log('No running preview server.');
     return 0;
   }
   const running = await serverAlive(state.url);
-  if (json) {
+  if (asJson) {
     process.stdout.write(
       `${JSON.stringify(
         { ok: true, running, url: state.url, pid: state.pid, root: state.root },
@@ -370,12 +383,6 @@ async function reportLiveServer(json) {
   return running ? 0 : 1;
 }
 
-/**
- * Starts the server in its own hidden process so an agent does not hold a
- * terminal open. The child writes the state under the user's home; a second
- * agent that finds a healthy instance reuses it instead of starting another.
- * A lock file serializes concurrent cold starts so two agents do not race.
- */
 async function startDetached(argv, options) {
   const stateDir = liveStateRoot();
   const stateFile = liveStateFile();
@@ -399,7 +406,6 @@ async function startDetached(argv, options) {
         printServerState(alive, options.json);
         return 0;
       }
-      // Clear stale locks left by a crashed starter.
       const info = await stat(lockFile).catch(() => null);
       if (info && Date.now() - info.mtimeMs > 35000) {
         await rm(lockFile, { force: true }).catch(() => {});
@@ -433,13 +439,27 @@ async function startDetached(argv, options) {
         printServerState(state, options.json);
         return 0;
       }
-      await delay(150);
+      await delay(100);
     }
     reject(500, `Detached server did not become ready within 30s (state: ${stateFile}).`);
   } finally {
     await lockHandle.close().catch(() => {});
     await rm(lockFile, { force: true }).catch(() => {});
   }
+}
+
+function liveReloadScript(watchedFile) {
+  if (!watchedFile) return '';
+  const url = `/events?file=${encodeURIComponent(watchedFile)}`;
+  return `<script>
+(function () {
+  if (typeof EventSource !== 'function') return;
+  try {
+    var es = new EventSource(${JSON.stringify(url)});
+    es.addEventListener('reload', function () { location.reload(); });
+  } catch (e) {}
+})();
+</script>`;
 }
 
 export async function serveCommand(argv) {
@@ -471,12 +491,13 @@ async function runServe(argv) {
   if (options.detach && !process.env.DENSE_EXPLAIN_DETACHED) {
     return startDetached(argv, options);
   }
+
+  const runtimeRoot = resolveRuntimeRoot();
   const stateDir = liveStateRoot();
   const stateFile = liveStateFile();
   const sessionDir = path.join(stateDir, 'sessions');
   const shotDir = path.join(stateDir, 'shots');
 
-  /** Absolute path for a document; `--root`, when set, is an allowlist. */
   function resolveDoc(input) {
     const absolute = path.resolve(baseDir, input);
     if (!root) return absolute;
@@ -486,55 +507,98 @@ async function runServe(argv) {
     }
     return absolute;
   }
+
   const created = new Set();
-  const served = new Map();
+  const sessionOrigins = new Map();
+  const served = new Set();
+  const watchers = new Map();
+  const sseClients = new Set();
   let lastActivity = Date.now();
   let closing = false;
 
-  const { createServer } = await import('vite');
-  const { convertMarkdownToScroll } = await import('../template/src/model/convert-markdown.js');
-
   const httpServer = http.createServer();
-
-  let vite = null;
-  let readyResolve;
-  const ready = new Promise(resolve => (readyResolve = resolve));
 
   const cleanup = async () => {
     if (closing) return;
     closing = true;
+    for (const entry of watchers.values()) {
+      try {
+        entry.watcher.close();
+      } catch {
+        // Ignore already-closed watchers.
+      }
+    }
+    watchers.clear();
+    for (const res of sseClients) {
+      try {
+        res.end();
+      } catch {
+        // Ignore closed socket.
+      }
+    }
+    sseClients.clear();
     await new Promise(resolve => {
       httpServer.close(resolve);
-      // Keep-alive sockets from a /close caller would otherwise hold shutdown
-      // until they time out, delaying server.json removal.
       httpServer.closeAllConnections?.();
     });
-    // Remove the discovery file before the slower Vite shutdown so a caller
-    // that just posted /close does not see a stale instance.
     const state = await readServerState(stateFile);
     if (!state || state.pid === process.pid) await rm(stateFile, { force: true }).catch(() => {});
-    if (vite) await Promise.race([vite.close().catch(() => {}), delay(2000)]);
     for (const file of created) await rm(file, { force: true }).catch(() => {});
-    // Keep screenshots (they are the agent's output); drop only our temp
-    // session files and the directories that become empty.
     await rmdir(sessionDir).catch(() => {});
     await rmdir(stateDir).catch(() => {});
   };
 
-  /**
-   * Writes a source to a real file so Vite can serve it (and so relative image
-   * paths keep resolving from a predictable directory) and returns its path.
-   */
-  async function materialize(source, { session = 'default' } = {}) {
+  function watchForReload(file, res) {
+    let entry = watchers.get(file);
+    if (!entry) {
+      const subscribers = new Set();
+      let debounce = null;
+      let watcher = null;
+      try {
+        watcher = fs.watch(file, () => {
+          clearTimeout(debounce);
+          debounce = setTimeout(() => {
+            for (const client of subscribers) {
+              try {
+                client.write('event: reload\ndata: 1\n\n');
+              } catch {
+                // Handled by close event.
+              }
+            }
+          }, 80);
+        });
+        watcher.on('error', () => {});
+      } catch {
+        // File might not be watchable; keep SSE open for keepalive anyway.
+      }
+      entry = { watcher, subscribers };
+      watchers.set(file, entry);
+    }
+    entry.subscribers.add(res);
+    return () => {
+      entry.subscribers.delete(res);
+      if (entry.subscribers.size === 0) {
+        try {
+          entry.watcher?.close();
+        } catch {
+          // Ignore.
+        }
+        watchers.delete(file);
+      }
+    };
+  }
+
+  async function materialize(source, { session = 'default', origin = null } = {}) {
     const safeSession = sessionName(session);
     await mkdir(sessionDir, { recursive: true });
     const file = path.join(sessionDir, `${safeSession}.mdx`);
     await writeFile(file, source, 'utf8');
     created.add(file);
+    if (origin) sessionOrigins.set(safeSession, origin);
+    else sessionOrigins.delete(safeSession);
     return file;
   }
 
-  /** Reads a document (or converts .md) and returns the source Vite should serve. */
   async function prepareDocument(input, { fallbackTitle, plain = false } = {}) {
     const ext = assertDocument(input);
     const raw = await readFile(input, 'utf8');
@@ -547,11 +611,12 @@ async function runServe(argv) {
         fragment: true,
         original: input,
         ext,
+        plain: false,
         analysis: analyzeMdxSource(wrapped.source, { filePath: input })
       };
     }
     if (ext === '.md') {
-      const source = convertMarkdownToScroll(raw, {
+      const source = markdownToScrollMdx(raw, {
         fallbackTitle: fallbackTitle || path.basename(input, ext),
         plain: Boolean(plain)
       });
@@ -560,6 +625,7 @@ async function runServe(argv) {
         fragment: false,
         original: input,
         ext,
+        plain: Boolean(plain),
         analysis: analyzeMdxSource(source, { filePath: input })
       };
     }
@@ -571,6 +637,7 @@ async function runServe(argv) {
       fragment: wrapped.fragment,
       original: input,
       ext,
+      plain: Boolean(plain),
       analysis: analyzeMdxSource(wrapped.source, { filePath: input })
     };
   }
@@ -591,29 +658,45 @@ async function runServe(argv) {
     };
   }
 
-  async function shellFor(docPath, diagnostics = [], appearance = {}) {
-    let html = await readFile(path.join(templateRoot, 'index.html'), 'utf8');
-    const encoded = Buffer.from(docUrlFor(docPath), 'utf8').toString('base64url');
-    html = html.replace(
-      SHELL_ENTRY_RE,
-      `<script type="module" src="/src/app/boot.jsx?d=${encoded}"></script>`
-    );
-    const skin = appearance.skin || (options.skin ? normalizeSkin(options.skin) : null);
-    const style = appearance.style || (options.style ? normalizeStyle(options.style) : null);
-    const defaultMode = appearance.defaultMode || options.defaultMode || null;
-    if (skin) html = html.split('__ATLAS_DEFAULT_SKIN__').join(skin);
-    if (style) html = html.split('__ATLAS_DEFAULT_STYLE__').join(style);
-    if (defaultMode) html = html.split('__ATLAS_DEFAULT_MODE__').join(defaultMode);
-    html = await vite.transformIndexHtml('/', html);
-    if (diagnostics.length) {
-      const errors = countBySeverity(diagnostics).error;
-      if (errors)
-        html = html.replace('<head>', `<head>\n    <!-- ${errors} validation error(s) -->`);
-    }
-    return html;
+  async function renderLivePage({ source, analysis, originFile, watchFile, plain, appearance }) {
+    const rewritten = originFile
+      ? rewriteAssetSourcesSync(source, {
+          resolveJsx: ({ src }) =>
+            !src || /^(https?:|data:|\/|#)/i.test(src)
+              ? null
+              : `/asset?doc=${encodeURIComponent(originFile)}&src=${encodeURIComponent(src)}`,
+          resolveMarkdown: ({ src }) =>
+            !src || /^(https?:|data:|\/|#)/i.test(src)
+              ? null
+              : `/asset?doc=${encodeURIComponent(originFile)}&src=${encodeURIComponent(src)}`
+        }).code
+      : source;
+
+    const compiled = await compileMdxSource(rewritten, {
+      plain: Boolean(plain),
+      analysis,
+      fallbackTitle: originFile ? path.parse(originFile).name : 'Dense Explain'
+    });
+    const errors = countBySeverity(compiled.diagnostics).error;
+    const headComments = errors ? [`${errors} validation error(s)`] : [];
+
+    return renderPageHtml({
+      code: compiled.code,
+      title: compiled.title,
+      features: compiled.features,
+      defaults: {
+        skin: appearance.skin || 'aurora',
+        mode: appearance.defaultMode || 'system',
+        style: appearance.style || 'manuscript'
+      },
+      runtimeHref: '/runtime',
+      appearanceStorageKey: CLI_APPEARANCE_KEY,
+      legacyAppearanceKey: CLI_LEGACY_APPEARANCE_KEY,
+      headComments,
+      extraBodyScripts: liveReloadScript(watchFile)
+    });
   }
 
-  /** Turns a request target (doc path or inline source) into a servable file. */
   async function fileForRequest(payload) {
     if (payload.doc) {
       const file = resolveDoc(payload.doc);
@@ -623,29 +706,33 @@ async function runServe(argv) {
         fallbackTitle: payload.title,
         plain: Boolean(payload.plain)
       });
-      // A full document is served in place (relative images keep working). A
-      // fragment or a converted .md still needs the wrapper, so it is written
-      // out instead.
-      if (prepared.ext === '.mdx' && !prepared.fragment) return { file, doc: docLabel };
-      return {
-        file: await materialize(prepared.source, { session: payload.session }),
-        doc: docLabel
-      };
+      served.add(file);
+      if (prepared.ext === '.mdx' && !prepared.fragment) {
+        return { file, doc: docLabel, origin: file, prepared };
+      }
+      const materialized = await materialize(prepared.source, {
+        session: payload.session,
+        origin: file
+      });
+      return { file: materialized, doc: docLabel, origin: file, prepared };
     }
     if (typeof payload.source === 'string') {
       const wrapped = wrapFixtureSource(payload.source, {
         fallbackTitle: payload.title || 'Preview'
       });
+      const materialized = await materialize(wrapped.source, { session: payload.session });
+      const analysis = analyzeMdxSource(wrapped.source, { filePath: materialized });
       return {
-        file: await materialize(wrapped.source, { session: payload.session }),
-        doc: null
+        file: materialized,
+        doc: null,
+        origin: null,
+        prepared: { source: wrapped.source, fragment: wrapped.fragment, plain: false, analysis }
       };
     }
     reject(400, 'Provide either "doc" (a path) or "source" (MDX text).');
   }
 
-  /** Preview URL for a servable file: in-place docs by path, temp ones by session. */
-  function previewUrlFor(file, session, appearance = {}) {
+  function previewUrlFor(file, session, appearance = {}, plain = false) {
     const portNow = httpServer.address().port;
     const underState = file.startsWith(`${stateDir}${path.sep}`);
     const params = new URLSearchParams();
@@ -654,27 +741,14 @@ async function runServe(argv) {
     if (appearance.skin) params.set('skin', appearance.skin);
     if (appearance.style) params.set('style', appearance.style);
     if (appearance.defaultMode) params.set('mode', appearance.defaultMode);
+    if (plain) params.set('plain', '1');
     return `http://127.0.0.1:${portNow}/?${params.toString()}`;
-  }
-
-  /** Invalidates a document module so a reload always re-transforms it. */
-  async function invalidate(file) {
-    try {
-      const url = docUrlFor(file);
-      const module = await vite.moduleGraph.getModuleByUrl(url);
-      if (module) vite.moduleGraph.invalidateModule(module);
-    } catch {
-      // The module may not have been requested yet.
-    }
   }
 
   async function handle(req, res) {
     lastActivity = Date.now();
     const address = httpServer.address();
     const port = address && typeof address === 'object' ? address.port : options.port;
-    // Local-only posture: reject a hostile Host header (DNS rebinding) and
-    // never advertise CORS. A JSON content type on POST also forces a
-    // preflight that a cross-site page cannot satisfy.
     if (!hostAllowed(req.headers.host, port)) {
       return json(res, 403, { ok: false, error: 'Host not allowed (local-only server).' });
     }
@@ -699,21 +773,104 @@ async function runServe(argv) {
           pid: process.pid,
           root,
           uptimeMs: Math.round(process.uptime() * 1000),
-          documents: served.size
+          documents: served.size,
+          clients: sseClients.size
         });
+      }
+
+      if (req.method === 'GET' && url.pathname.startsWith('/runtime/')) {
+        const name = url.pathname.slice('/runtime/'.length);
+        if (!RUNTIME_ALLOWED.has(name)) {
+          return json(res, 404, { ok: false, error: 'Runtime asset not found.' });
+        }
+        const target = path.join(runtimeRoot, name);
+        const body = await readFile(target);
+        res.writeHead(200, {
+          'Content-Type': MIME[path.extname(name)] || 'application/octet-stream',
+          'Content-Length': body.length,
+          'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(body);
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/asset') {
+        const docParam = url.searchParams.get('doc');
+        const srcParam = url.searchParams.get('src');
+        if (!docParam || !srcParam || srcParam.includes('\0')) {
+          return json(res, 400, { ok: false, error: 'Missing doc or src parameter.' });
+        }
+        const docFile = resolveDoc(docParam);
+        const docDir = path.dirname(docFile);
+        const assetPath = path.resolve(docDir, srcParam);
+        const rel = path.relative(root || docDir, assetPath);
+        if (rel.startsWith('..') || path.isAbsolute(rel)) {
+          return json(res, 403, { ok: false, error: 'Asset path outside allowed directory.' });
+        }
+        const body = await readFile(assetPath).catch(() => null);
+        if (!body) return json(res, 404, { ok: false, error: 'Asset not found.' });
+        res.writeHead(200, {
+          'Content-Type': MIME[path.extname(assetPath).toLowerCase()] || 'application/octet-stream',
+          'Content-Length': body.length,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(body);
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/events') {
+        const fileParam = url.searchParams.get('file');
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive'
+        });
+        res.write(': connected\n\n');
+        sseClients.add(res);
+        const unwatch = fileParam ? watchForReload(fileParam, res) : () => {};
+        const keepalive = setInterval(() => {
+          try {
+            res.write(': ping\n\n');
+          } catch {
+            // Closed.
+          }
+        }, 25000);
+        keepalive.unref();
+        req.on('close', () => {
+          clearInterval(keepalive);
+          unwatch();
+          sseClients.delete(res);
+          lastActivity = Date.now();
+        });
+        return;
       }
 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/preview')) {
         const docParam = url.searchParams.get('doc');
         const stateParam = url.searchParams.get('state');
+        const plainParam = url.searchParams.get('plain') === '1';
         const appearance = resolveAppearance({
           skin: url.searchParams.get('skin'),
           style: url.searchParams.get('style'),
           mode: url.searchParams.get('mode')
         });
+
         let file = openDoc;
-        if (stateParam) file = path.join(sessionDir, `${sessionName(stateParam)}.mdx`);
-        else if (docParam) file = resolveDoc(docParam);
+        let originFile = openDoc;
+        let watchFile = openDoc;
+        if (stateParam) {
+          const safe = sessionName(stateParam);
+          file = path.join(sessionDir, `${safe}.mdx`);
+          originFile = sessionOrigins.get(safe) || null;
+          watchFile = originFile || file;
+        } else if (docParam) {
+          file = resolveDoc(docParam);
+          originFile = file;
+          watchFile = file;
+        }
+
         if (!file) {
           const scope = root
             ? `path inside ${root.replace(/&/g, '&amp;')}`
@@ -733,18 +890,17 @@ async function runServe(argv) {
           );
           return;
         }
-        assertDocument(file);
-        const prepared = await prepareDocument(file);
-        await ensureServer(prepared.analysis.features);
-        if (prepared.ext === '.md' || prepared.fragment) {
-          const materialized = await materialize(prepared.source, {
-            session: url.searchParams.get('session') || 'default'
-          });
-          served.set(materialized, file);
-          file = materialized;
-        }
-        await invalidate(file);
-        const html = await shellFor(file, prepared.analysis.diagnostics, appearance);
+
+        const prepared = await prepareDocument(file, { plain: plainParam });
+        served.add(originFile || file);
+        const html = await renderLivePage({
+          source: prepared.source,
+          analysis: prepared.analysis,
+          originFile,
+          watchFile,
+          plain: plainParam,
+          appearance
+        });
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store'
@@ -759,26 +915,22 @@ async function runServe(argv) {
         }
         const payload = await readBody(req);
         const appearance = resolveAppearance(payload);
-        const { file, doc } = await fileForRequest(payload);
-        const source = await readFile(file, 'utf8');
-        const analysis = analyzeMdxSource(source, { filePath: file });
-        const { error, warning } = countBySeverity(analysis.diagnostics);
+        const { file, doc, prepared } = await fileForRequest(payload);
+        const { error, warning } = countBySeverity(prepared.analysis.diagnostics);
         if (error) {
           return json(res, 422, {
             ok: false,
             file,
-            diagnostics: analysis.diagnostics,
+            diagnostics: prepared.analysis.diagnostics,
             error: `${error} validation error(s).`
           });
         }
-        await ensureServer(analysis.features);
-        await invalidate(file);
         return json(res, 200, {
           ok: true,
-          url: previewUrlFor(file, payload.session, appearance),
+          url: previewUrlFor(file, payload.session, appearance, Boolean(payload.plain)),
           doc,
           file,
-          diagnostics: analysis.diagnostics,
+          diagnostics: prepared.analysis.diagnostics,
           warnings: warning
         });
       }
@@ -789,14 +941,13 @@ async function runServe(argv) {
         }
         const payload = await readBody(req);
         const appearance = resolveAppearance(payload);
-        const { file } = await fileForRequest(payload);
-        const analysis = analyzeMdxSource(await readFile(file, 'utf8'), { filePath: file });
-        const { error } = countBySeverity(analysis.diagnostics);
+        const { file, prepared } = await fileForRequest(payload);
+        const { error } = countBySeverity(prepared.analysis.diagnostics);
         if (error) {
           return json(res, 422, {
             ok: false,
             file,
-            diagnostics: analysis.diagnostics,
+            diagnostics: prepared.analysis.diagnostics,
             error: `${error} validation error(s).`
           });
         }
@@ -807,9 +958,7 @@ async function runServe(argv) {
             error: 'No Chrome/Edge found. Install one, set CHROME_PATH, or pass --browser.'
           });
         }
-        await ensureServer(analysis.features);
-        await invalidate(file);
-        const pageUrl = previewUrlFor(file, payload.session, appearance);
+        const pageUrl = previewUrlFor(file, payload.session, appearance, Boolean(payload.plain));
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
         const png = payload.output
           ? path.resolve(baseDir, payload.output)
@@ -836,19 +985,13 @@ async function runServe(argv) {
         return;
       }
 
-      // Everything else is a Vite asset/module request (boot.jsx, /@fs/ docs,
-      // CSS, HMR client). In middleware mode Vite does not own the socket, so
-      // it must be handed the request explicitly.
-      return vite.middlewares(req, res, () => {
-        json(res, 404, { ok: false, error: `No route for ${req.method} ${url.pathname}` });
-      });
+      return json(res, 404, { ok: false, error: `No route for ${req.method} ${url.pathname}` });
     } catch (error) {
       return json(res, error.status || 500, { ok: false, error: error.message });
     }
   }
 
   httpServer.on('request', async (req, res) => {
-    await ready;
     if (closing) return;
     try {
       await handle(req, res);
@@ -874,77 +1017,8 @@ async function runServe(argv) {
     httpServer.listen(options.port, options.host, resolve);
   });
   const port = httpServer.address().port;
-
-  // Optional renderers are resolved per document by the build CLI; a dev
-  // server has one module graph, so the trick is to start with the smallest
-  // set (text only) and upgrade the graph in place the first time a document
-  // actually needs KaTeX or Pele. Starting with both costs ~20s on the first
-  // page load because every component module drags in the full renderer.
-  const featureMode = options.features;
-  let serverFeatures = { math: false, pele: false };
-  if (featureMode === 'full') serverFeatures = { math: true, pele: true };
-
-  const resolveFeatures = features =>
-    featureMode === 'full'
-      ? { math: true, pele: true }
-      : featureMode === 'text'
-        ? { math: false, pele: false }
-        : { math: Boolean(features?.math), pele: Boolean(features?.pele) };
-
-  const startVite = features =>
-    createServer({
-      root: templateRoot,
-      configFile: path.join(templateRoot, 'vite.config.js'),
-      define: { __ATLAS_FEATURES__: JSON.stringify(features) },
-      logLevel: 'error',
-      optimizeDeps: { entries: ['src/app/boot.jsx'] },
-      server: {
-        middlewareMode: true,
-        hmr: { server: httpServer },
-        fs: root ? { allow: [root, stateDir, templateRoot] } : { strict: false }
-      },
-      appType: 'custom'
-    });
-
-  let restartChain = Promise.resolve();
-  /**
-   * Upgrades the module graph when a document needs a renderer that was
-   * stripped. Requests that do not need an upgrade return immediately; rare
-   * upgrades are serialized so two documents cannot race the restart.
-   */
-  async function ensureServer(requested) {
-    const wanted = resolveFeatures(requested);
-    const missing = ['math', 'pele'].filter(key => wanted[key] && !serverFeatures[key]);
-    if (!missing.length || !vite) return;
-    restartChain = restartChain.then(async () => {
-      const stillMissing = ['math', 'pele'].filter(key => wanted[key] && !serverFeatures[key]);
-      if (!stillMissing.length) return;
-      const next = { ...serverFeatures };
-      for (const key of stillMissing) next[key] = true;
-      const previous = vite;
-      vite = await startVite(next);
-      serverFeatures = next;
-      if (previous) await previous.close().catch(() => {});
-    });
-    await restartChain;
-  }
-
-  // If --open names a document, start with exactly what it needs.
-  if (openDoc) {
-    try {
-      const analysis = (await prepareDocument(openDoc)).analysis;
-      serverFeatures = resolveFeatures(analysis.features);
-    } catch {
-      // The GET handler reports the real error.
-    }
-  }
-
-  vite = await startVite(serverFeatures);
-  readyResolve();
-
   const url = `http://127.0.0.1:${port}/`;
-  // The detached parent (and any later agent) reads this file to find or reuse
-  // the instance; it is written only after the listener and Vite are ready.
+
   await mkdir(stateDir, { recursive: true });
   await writeFile(
     stateFile,
@@ -967,23 +1041,6 @@ async function runServe(argv) {
     console.log(`  stop: POST /close, or Ctrl+C`);
   }
 
-  // Warm the dependency graph and the shell in the background so the first
-  // real document does not pay for React/components being optimized.
-  const warmDir = path.join(stateDir, 'sessions');
-  mkdir(warmDir, { recursive: true })
-    .then(() => {
-      const warm = path.join(warmDir, 'warmup.mdx');
-      created.add(warm);
-      return writeFile(
-        warm,
-        '<ScrollDocument>\n  <ScrollHeader title="preview" />\n  <ScrollSection id="preview">\n\nready\n\n  </ScrollSection>\n</ScrollDocument>\n',
-        'utf8'
-      );
-    })
-    .then(() => shellFor(path.join(warmDir, 'warmup.mdx')))
-    .then(() => vite.transformRequest(docUrlFor(path.join(warmDir, 'warmup.mdx'))))
-    .catch(() => {});
-
   if (openDoc) {
     const openUrl = `${url}?doc=${encodeURIComponent(openDoc)}`;
     const [command, args] =
@@ -998,7 +1055,7 @@ async function runServe(argv) {
   if (options.idle > 0) {
     const timer = setInterval(
       () => {
-        if (Date.now() - lastActivity >= options.idle) {
+        if (sseClients.size === 0 && Date.now() - lastActivity >= options.idle) {
           clearInterval(timer);
           console.log(`Idle for ${Math.round(options.idle / 1000)}s; shutting down.`);
           cleanup().then(() => process.exit(0));
@@ -1015,6 +1072,5 @@ async function runServe(argv) {
     });
   }
 
-  // Keep the command alive until /close or a signal.
   return new Promise(() => {});
 }

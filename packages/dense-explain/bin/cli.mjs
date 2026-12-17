@@ -1,37 +1,16 @@
 #!/usr/bin/env node
-import { access, constants, cp, mkdir, readFile, rm, rename, writeFile } from 'node:fs/promises';
+import { access, constants, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyzeMdxSource, countBySeverity } from '../template/src/model/validate-content.js';
-import { MDX_ATTRIBUTION_COMMENT } from '../template/src/model/attribution.js';
-// Vite and the Markdown converter are loaded lazily (see loadViteBuild /
-// loadConverter below): `validate` on .mdx, `help`, `create` and `guide`
-// would otherwise pay their import cost (~0.3s) for nothing.
-let viteBuildFn = null;
-async function loadViteBuild() {
-  if (!viteBuildFn) viteBuildFn = (await import('vite')).build;
-  return viteBuildFn;
-}
-let convertMarkdownToScrollFn = null;
-async function loadConverter() {
-  if (!convertMarkdownToScrollFn) {
-    convertMarkdownToScrollFn = (await import('../template/src/model/convert-markdown.js'))
-      .convertMarkdownToScroll;
-  }
-  return convertMarkdownToScrollFn;
-}
-import {
-  SKINS,
-  normalizeSkin,
-  COMPONENT_STYLES,
-  normalizeStyle
-} from '../template/src/model/skins.js';
+import { analyzeMdxSource, countBySeverity } from '../lib/model/validate-content.js';
+import { MDX_ATTRIBUTION_COMMENT } from '../lib/model/attribution.js';
+import { SKINS, normalizeSkin, COMPONENT_STYLES, normalizeStyle } from '../lib/model/skins.js';
+import { markdownToScrollMdx } from '../lib/core/compile.js';
+import { buildStandalonePage } from './runtime-path.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const templateRoot = path.join(packageRoot, 'template');
 let args = process.argv.slice(2);
-let buildCounter = 0;
 
 function usage() {
   console.log('Usage:');
@@ -53,7 +32,7 @@ function usage() {
     '  The only shell is scroll (--mode was removed in 6.0). Existing outputs are overwritten; guide also overwrites assets/ beside its output. --force is a compatibility no-op.'
   );
   console.log(
-    '  .md inputs are converted in memory to a structured scroll page (headings become sections; unambiguous blocks become dense components) and built through the same pipeline. --plain skips the structured upgrades; --emit-mdx <file> (single input) also writes the generated MDX for inspection.'
+    '  .md inputs are converted in memory to a structured scroll page (headings, formulas, callouts and unambiguous blocks become dense components) and compiled onto the prebuilt runtime. --plain skips the structured upgrades; --emit-mdx <file> (single input) also writes the generated MDX for inspection.'
   );
   console.log('  --help shows this text; --version prints the package version.');
   console.log(
@@ -171,10 +150,6 @@ function extractCommand(argv) {
   return { command: 'render', rest };
 }
 
-/**
- * A single input may name an output file; a batch needs a directory, because the
- * per-target file names come from the inputs.
- */
 function resolveOutputs(inputs, explicit) {
   const defaults = inputs.map(input => input.replace(/\.(mdx|md)$/i, '.html'));
   if (!explicit) return defaults;
@@ -193,12 +168,9 @@ function printDiagnostics(
   options,
   { json, label = null, quiet = false, precomputed = null }
 ) {
-  // One analysis per document: callers that also need the tab title or the
-  // optional-renderer flags pass their analysis in instead of re-tokenizing.
   const result = precomputed || analyzeMdxSource(source, options);
   if (quiet) return result;
   if (json) {
-    // Keep the long-standing validate JSON shape ({carrier, stats, diagnostics}).
     const { carrier, stats, diagnostics } = result;
     process.stdout.write(`${JSON.stringify({ carrier, stats, diagnostics }, null, 2)}\n`);
     return result;
@@ -221,15 +193,11 @@ function printDiagnostics(
 const { command, rest } = extractCommand(args);
 args = rest;
 
-// The preview command owns its own flag surface (it also forwards build flags
-// to this CLI), so dispatch before the generic flag validation below.
 if (command === 'preview') {
   const { previewCommand } = await import('./preview.mjs');
   process.exit(await previewCommand(args));
 }
 
-// The live server owns its own flags and stays alive until /close, so it is
-// dispatched before the generic flag validation below as well.
 if (command === 'serve') {
   const { serveCommand } = await import('./serve.mjs');
   process.exit(await serveCommand(args));
@@ -245,7 +213,6 @@ if (args.includes('--version') || args.includes('-v')) {
   process.exit(0);
 }
 
-// Typos like `--mdoe scroll` used to be accepted silently; fail fast instead.
 for (let i = 0; i < args.length; i += 1) {
   const arg = args[i];
   if (arg === '--mode') {
@@ -274,7 +241,7 @@ if (command === 'guide') {
   const output = path.resolve(
     flagValue(args, ['-o', '--output']) || 'dense-explain-scroll-guide.mdx'
   );
-  const source = path.join(templateRoot, 'references', 'scroll-guide.mdx');
+  const source = path.join(packageRoot, 'references', 'scroll-guide.mdx');
   if (!(await exists(source))) {
     console.error('The scroll guide is missing from the package.');
     process.exit(1);
@@ -285,7 +252,7 @@ if (command === 'guide') {
     ? guide
     : `${MDX_ATTRIBUTION_COMMENT}\n${guide}`;
   await writeFile(output, guideWithAttribution, 'utf8');
-  const assetsSource = path.join(templateRoot, 'references', 'assets');
+  const assetsSource = path.join(packageRoot, 'references', 'assets');
   const assetsTarget = path.join(path.dirname(output), 'assets');
   if ((await exists(assetsSource)) && path.resolve(assetsSource) !== path.resolve(assetsTarget)) {
     await cp(assetsSource, assetsTarget, { recursive: true, force: true });
@@ -345,8 +312,7 @@ const emitMdx = parsed.values.get('--emit-mdx') || null;
 if (linkAssets && inlineAssets) {
   fail('--link-assets and --inline-assets are mutually exclusive (linking is the default).');
 }
-// Compile-time appearance defaults. Invalid values fail fast with the valid
-// options instead of silently baking a broken default into every page.
+
 let skinFlag = null;
 if (parsed.values.has('--skin')) {
   skinFlag = normalizeSkin(parsed.values.get('--skin'));
@@ -380,10 +346,7 @@ if (command === 'validate') {
   const rawSource = await readFile(target, 'utf8');
   const source =
     ext === '.md'
-      ? (await loadConverter())(rawSource, {
-          fallbackTitle: path.parse(target).name,
-          plain
-        })
+      ? markdownToScrollMdx(rawSource, { fallbackTitle: path.parse(target).name, plain })
       : rawSource;
   const result = printDiagnostics(
     source,
@@ -399,7 +362,6 @@ if (command === 'validate') {
   process.exit(countBySeverity(result.diagnostics).error ? 1 : 0);
 }
 
-// `render` is the default command, so it may still appear as a leading token.
 const positional =
   parsed.positional[0] && parsed.positional[0].toLowerCase() === 'render'
     ? parsed.positional.slice(1)
@@ -422,15 +384,13 @@ if (emitMdx && inputs.length > 1) {
 }
 
 const outputs = resolveOutputs(inputs, parsed.values.get('-o') || parsed.values.get('--output'));
-
 const multi = inputs.length > 1;
-// .md inputs become scroll MDX in memory; buildOne materializes that source
-// as a temporary .mdx beside the input so relative assets resolve unchanged.
+
 const sources = await Promise.all(
   inputs.map(async input => {
     const raw = await readFile(input, 'utf8');
     return path.extname(input).toLowerCase() === '.md'
-      ? (await loadConverter())(raw, { fallbackTitle: path.parse(input).name, plain })
+      ? markdownToScrollMdx(raw, { fallbackTitle: path.parse(input).name, plain })
       : raw;
   })
 );
@@ -441,8 +401,6 @@ if (emitMdx) {
   console.log(`Wrote generated MDX: ${emitTarget}`);
 }
 
-// Validate every document before building any of them: a batch should fail as a
-// batch rather than leaving half the targets rendered.
 const validations = sources.map((source, index) => {
   const options = {
     filePath: inputs[index],
@@ -451,7 +409,6 @@ const validations = sources.map((source, index) => {
     assetExists: spec => existsSync(path.resolve(path.dirname(inputs[index]), spec)),
     assetSize: spec => assetByteSize(path.resolve(path.dirname(inputs[index]), spec))
   };
-  // Analyze once per document; the jobs below reuse its title/features.
   const precomputed = analyzeMdxSource(source, options);
   return printDiagnostics(
     source,
@@ -479,16 +436,12 @@ if (errorCount && !skipValidate) {
 }
 
 const jobs = inputs.map((input, index) => {
-  const isMarkdown = path.extname(input).toLowerCase() === '.md';
   if (validations[index].carrier !== 'scroll') {
     console.error(
       `Could not detect the scroll shell for ${input}; add <ScrollDocument> (the atlas shell was removed in 5.0).`
     );
     process.exit(1);
   }
-  // Figures link by default. If the HTML is written outside the MDX's directory
-  // its relative image paths no longer resolve, so warn unless --inline-assets
-  // bakes them in.
   if (
     !inlineAssets &&
     path.resolve(path.dirname(outputs[index])) !== path.resolve(path.dirname(input))
@@ -500,9 +453,8 @@ const jobs = inputs.map((input, index) => {
   return {
     input,
     output: outputs[index],
-    // Converted .md jobs carry their generated MDX text; buildOne writes it
-    // to a temporary .mdx beside the input and removes it afterwards.
-    sourceText: isMarkdown ? sources[index] : null,
+    source: sources[index],
+    analysis: validations[index],
     title: validations[index].title,
     features: validations[index].features,
     inlineAssets
@@ -519,7 +471,7 @@ const results = await runPool(
 const failures = results.filter(result => !result.ok);
 const saved = summarizeFeatures(jobs, results);
 console.log(
-  `Built ${results.length - failures.length}/${results.length} page(s) with concurrency ${limit} in ${((Date.now() - started) / 1000).toFixed(1)}s${saved ? ` (${saved})` : ''}.`
+  `Built ${results.length - failures.length}/${results.length} page(s) with concurrency ${limit} in ${((Date.now() - started) / 1000).toFixed(2)}s${saved ? ` (${saved})` : ''}.`
 );
 if (failures.length) {
   for (const failure of failures)
@@ -528,87 +480,29 @@ if (failures.length) {
 }
 
 async function buildOne(job) {
-  const { input, output, title, features, inlineAssets: inline, sourceText } = job;
-  const templateEntry = 'index.html';
-  // Each build gets its own scratch outDir: the template always writes
-  // `index.html`, so concurrent builds sharing a directory would
-  // overwrite each other before the rename.
-  const scratch = path.join(
-    path.dirname(output),
-    `.dense-explain-${process.pid}-${(buildCounter += 1)}`
-  );
-  await mkdir(path.dirname(output), { recursive: true });
-  await mkdir(scratch, { recursive: true });
-  const define = { __ATLAS_FEATURES__: JSON.stringify(features) };
-  define.__ATLAS_PLAIN__ = plain ? 'true' : 'false';
-  // 'false' is the default (link); only --inline-assets sets 'true'.
-  define.__ATLAS_INLINE_ASSETS__ = inline ? 'true' : 'false';
-  if (title) define.__ATLAS_PAGE_TITLE__ = JSON.stringify(title);
-  if (skinFlag) define.__ATLAS_DEFAULT_SKIN__ = JSON.stringify(skinFlag);
-  if (defaultModeFlag) define.__ATLAS_DEFAULT_MODE__ = JSON.stringify(defaultModeFlag);
-  if (styleFlag) define.__ATLAS_DEFAULT_STYLE__ = JSON.stringify(styleFlag);
-  // Converted .md jobs build from a temporary .mdx written beside the input
-  // (same directory keeps relative asset paths valid); it is removed below.
-  let tempContent = null;
-  if (sourceText !== null && sourceText !== undefined) {
-    tempContent = path.join(
-      path.dirname(input),
-      `.dense-explain-${process.pid}-${(buildCounter += 1)}.tmp.mdx`
-    );
-    await writeFile(tempContent, sourceText, 'utf8');
-  }
+  const { input, output, source, analysis, title, features, inlineAssets: inline } = job;
   try {
-    await (
-      await loadViteBuild()
-    )({
-      root: templateRoot,
-      configFile: path.join(templateRoot, 'vite.config.js'),
-      resolve: { alias: { '@concept-atlas/content': tempContent || input } },
-      define,
-      build: {
-        outDir: scratch,
-        emptyOutDir: false,
-        rollupOptions: { input: path.join(templateRoot, templateEntry) }
-      }
+    await buildStandalonePage({
+      source,
+      baseDir: path.dirname(input),
+      output,
+      title,
+      analysis,
+      plain,
+      inlineAssets: inline,
+      skin: skinFlag,
+      style: styleFlag,
+      defaultMode: defaultModeFlag
     });
-    // Swap the new build in without a window where no output exists: on
-    // POSIX rename replaces atomically; the fallback path (Windows can refuse
-    // to overwrite a locked file) moves the old output aside first and
-    // restores it if the swap fails, instead of rm-ing it up front.
-    const built = path.join(scratch, templateEntry);
-    try {
-      await rename(built, output);
-    } catch (error) {
-      if (error.code !== 'EEXIST' && error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
-      const backup = `${output}.bak-${process.pid}-${Date.now()}`;
-      let hasBackup = false;
-      try {
-        await rename(output, backup);
-        hasBackup = true;
-      } catch (backupError) {
-        if (backupError.code !== 'ENOENT') throw backupError; // old output kept, swap aborted
-      }
-      try {
-        await rename(built, output);
-      } catch (swapError) {
-        if (hasBackup) await rename(backup, output);
-        throw swapError;
-      }
-      if (hasBackup) await rm(backup, { force: true });
-    }
     console.log(
       `Built HTML: ${output}${title ? `  [tab: ${title}]` : ''}${describeFeatures(features)}${inline ? '  [figures inlined]' : '  [figures linked]'}`
     );
     return { ok: true, input, output };
   } catch (error) {
     return { ok: false, input, output, error };
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-    if (tempContent) await rm(tempContent, { force: true });
   }
 }
 
-/** Notes the optional renderers a page carries, or that it dropped them. */
 function describeFeatures(features) {
   const tags = [];
   if (features.pele) tags.push('Pele');
@@ -635,7 +529,6 @@ function clampConcurrency(raw, count) {
   return Math.max(1, Math.min(4, parsedValue));
 }
 
-/** Runs `tasks` with at most `limit` in flight, preserving result order. */
 async function runPool(tasks, limit) {
   const results = new Array(tasks.length);
   let cursor = 0;

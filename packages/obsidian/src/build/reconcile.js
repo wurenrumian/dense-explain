@@ -86,7 +86,8 @@ export async function reconcileOutput({
 
   const rebuilt = [];
   for (const item of stale.slice(0, limit)) {
-    const file = app.vault.getAbstractFileByPath(item.source) ?? resolveFile(app, item.source, item.source);
+    const file =
+      app.vault.getAbstractFileByPath(item.source) ?? resolveFile(app, item.source, item.source);
     if (!(file instanceof TFile) || !isNote(file)) continue;
     // depth 0: reconciling refreshes this page's links, it does not pull in a
     // new neighbourhood.
@@ -108,8 +109,7 @@ export async function reconcileOutput({
   return {
     scanned: scanned.length,
     rebuilt,
-    pending:
-      Math.max(0, stale.length - rebuilt.length) + Math.max(0, pages.length - scanned.length)
+    pending: Math.max(0, stale.length - rebuilt.length) + Math.max(0, pages.length - scanned.length)
   };
 }
 

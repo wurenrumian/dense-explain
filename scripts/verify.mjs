@@ -1,14 +1,18 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
- * Runs the verification tasks concurrently: they read disjoint inputs (tests,
- * lint and format only read; only `build` writes, to dist/), so the wall
- * clock is the slowest task rather than the sum. Output is buffered per task
- * and printed in a fixed order; the exit code is non-zero if any task fails.
- * `--quick` skips the build.
+ * Runs the repository verification suite (core, CLI and Obsidian plugin).
+ *
+ * When not `--quick` (or when the prebuilt modular runtime has not been built
+ * yet), `build:runtime` runs first so downstream tests and the Obsidian bundle
+ * read a fresh runtime. Independent checks then run concurrently.
  */
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const quick = process.argv.includes('--quick');
-const tasks = ['test', 'lint', 'format:check', 'check:sync', ...(quick ? [] : ['build'])];
+const needsRuntime = !quick || !existsSync(path.join(repoRoot, 'packages/runtime/dist/core.js'));
 
 function runTask(name) {
   return new Promise(resolve => {
@@ -28,7 +32,28 @@ function runTask(name) {
 }
 
 const started = Date.now();
-const results = await Promise.all(tasks.map(runTask));
+const results = [];
+
+if (needsRuntime) {
+  const runtimeResult = await runTask('build:runtime');
+  results.push(runtimeResult);
+  if (runtimeResult.code !== 0) {
+    console.log(`\n== ${runtimeResult.name} (${runtimeResult.seconds.toFixed(1)}s) FAIL ==`);
+    process.stdout.write(runtimeResult.output);
+    process.exit(1);
+  }
+}
+
+const tasks = [
+  'test',
+  'test:obsidian',
+  'lint',
+  'format:check',
+  'check:sync',
+  ...(quick ? [] : ['build', 'build:obsidian'])
+];
+
+results.push(...(await Promise.all(tasks.map(runTask))));
 
 let failed = 0;
 for (const result of results) {

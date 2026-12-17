@@ -20,32 +20,21 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
+import {
+  chromeCandidates as findChromeCandidates,
+  findBrowser
+} from '../../../../src/core/browser.js';
+
 export function chromeCandidates(platform = process.platform) {
-  if (platform === 'win32') {
-    const roots = [
-      process.env.PROGRAMFILES,
-      process.env['PROGRAMFILES(X86)'],
-      process.env.LOCALAPPDATA
-    ].filter(Boolean);
-    return roots.map(root => `${root}\\Google\\Chrome\\Application\\chrome.exe`);
-  }
-  if (platform === 'darwin') {
-    return [
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      '/Applications/Chromium.app/Contents/MacOS/Chromium'
-    ];
-  }
-  return [
-    '/usr/bin/google-chrome',
-    '/usr/bin/google-chrome-stable',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser'
-  ];
+  return findChromeCandidates({ platform, includeEdge: false });
 }
 
 export function findChrome(settings) {
-  if (settings.browserPath && fs.existsSync(settings.browserPath)) return settings.browserPath;
-  return chromeCandidates().find(candidate => fs.existsSync(candidate)) || null;
+  return findBrowser({
+    explicit: settings.browserPath || null,
+    includeEdge: false,
+    checkEnv: false
+  });
 }
 
 /** Toggles the platform file manager at a folder (used by the ribbon menu). */
@@ -110,7 +99,11 @@ export async function ensureOutputServer(outDir) {
     };
     try {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
-        send(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' }, 'Method Not Allowed');
+        send(
+          405,
+          { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' },
+          'Method Not Allowed'
+        );
         return;
       }
       const rawPath = String(req.url || '/').split('?')[0];
@@ -221,7 +214,11 @@ export async function openPage(filePath, settings) {
       };
     }
     if (settings.browser === 'custom') {
-      return { ok: false, via: 'custom', error: `找不到浏览器：${settings.browserPath || '（未设置路径）'}` };
+      return {
+        ok: false,
+        via: 'custom',
+        error: `找不到浏览器：${settings.browserPath || '（未设置路径）'}`
+      };
     }
   }
   // Fall back to the OS handler (Windows/macOS/Linux all support openExternal).

@@ -21,7 +21,10 @@ export default [
       'index.html',
       'scroll.html',
       'packages/**/template/**',
-      'packages/**/packaged-skill/**'
+      'packages/**/lib/**',
+      'packages/**/runtime/**',
+      'packages/**/packaged-skill/**',
+      '**/*.timestamp-*.mjs'
     ]
   },
   js.configs.recommended,
@@ -56,6 +59,20 @@ export default [
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }]
+    }
+  },
+  {
+    // Shared core modules run in Node/Electron (CLI and Obsidian) and use NUL
+    // delimiter tokens to mask code/math/callouts without colliding with text.
+    files: ['src/core/**/*.js', 'src/build/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node
+    },
+    rules: {
+      'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      'no-control-regex': 'off'
     }
   },
   {

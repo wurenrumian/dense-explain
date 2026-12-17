@@ -24,9 +24,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Generated package files must match src/; a drifted template only breaks
+      # Build the modular prebuilt runtime shared by CLI and Obsidian first.
+      - name: Build modular runtime
+        run: npm run build:runtime
+
+      # Generated package files must match src/; a drifted lib only breaks
       # after publish, so fail the push here.
-      - name: Check template sync
+      - name: Check package sync
         run: npm run check:sync
 
       - name: Validate example content
@@ -41,8 +45,14 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
-      - name: Run tests
+      - name: Run core & CLI tests
         run: npm test
+
+      - name: Run Obsidian plugin tests
+        run: npm run test:obsidian
 
       - name: Build demo pages
         run: npm run build
+
+      - name: Build Obsidian plugin
+        run: npm run build:obsidian

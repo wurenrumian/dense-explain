@@ -24,7 +24,11 @@ test('userCacheOutputDir keeps the platform cache paths for migration', () => {
     path.join('/Users/me', 'Library', 'Caches', 'dense-explain')
   );
   assert.equal(
-    userCacheOutputDir({ platform: 'linux', env: { XDG_CACHE_HOME: '/cache' }, homedir: '/home/me' }),
+    userCacheOutputDir({
+      platform: 'linux',
+      env: { XDG_CACHE_HOME: '/cache' },
+      homedir: '/home/me'
+    }),
     path.join('/cache', 'dense-explain')
   );
   assert.equal(

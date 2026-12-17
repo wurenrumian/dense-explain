@@ -53,7 +53,7 @@ Obsidian 阅读视图只是简化阅读，不是完整 React 组件渲染。点�
 - `.mdx` 里的 GFM Markdown 表格会自动包进 `<DataTable>`，与 `.md` 直转和手写的表格共用同一套外观，并把所在 `<ScrollSection>` 设为 `wide`（已有 `wide` 设置不覆盖）；单元格里的行内代码、粗体、链接等格式原样保留。已经是 `<DataTable>` / `<Compare>` / `<DecisionMatrix>` 的表格不会重复包装。
 - `.mdx` 里的本地图片（`<Figure src="./assets/图.png">`、`<img src=…>`、`![](…/图.png)`）会像 Obsidian 阅读视图一样相对笔记所在目录解析，复制进共享的 `_assets/<hash>.png` 后改写 `src`；远端 URL、找不到的文件与代码块里的示例保持原样。
 - 含顶层 `import` / `export` 的 `.mdx` 会回退为普通 Markdown 直转（不加载外部模块）。
-- 页面模板版本变更（例如当前 `PAGE_TEMPLATE_VERSION = 5`）会让旧的 `.mdx` 缓存页面自动重建。
+- 页面模板版本变更（例如当前 `PAGE_TEMPLATE_VERSION = 6`）会让旧的缓存页面自动重建。
 
 ## 输出与缓存
 
@@ -62,7 +62,7 @@ Obsidian 阅读视图只是简化阅读，不是完整 React 组件渲染。点�
 ├── index.html                    # 目录页
 ├── 我的笔记.html
 ├── _assets/<hash>.png            # 内容寻址共享附件
-└── runtime/{lite,mermaid,math,full}/
+└── runtime/                      # 模块化运行时（core.{js,css} + 按需 math.{js,css} / pele.js）
 ```
 
 每个页面带 `dense-explain-source` 与指纹元信息：输入与设置未变时跳过编译/写盘；链接从 `obsidian://` 升级为页面、附件或配色改变时自动失效；runtime 按内容指纹增量更新。支持「导出单文件 HTML」（仅入口页内联 runtime/图片）与 zip 打包（入口页 + 跟随页 + 附件 + runtime）。
@@ -70,17 +70,17 @@ Obsidian 阅读视图只是简化阅读，不是完整 React 组件渲染。点�
 ## 仓库开发与验证
 
 ```bash
-npm run build:runtime     # 构建 packages/runtime/dist 四份 flavour（改根 src/ 后需重跑）
+npm run build:runtime     # 构建 packages/runtime/dist 模块化产物（改根 src/ 后需重跑）
 npm run build:obsidian    # 仅打包插件到 packages/obsidian/dist
 npm run build:plugin      # 两者一起
 node scripts/install-plugin.mjs <vaultDir>
 ```
 
-插件测试不需要启动 Obsidian，使用 `packages/obsidian/test` 内的 Obsidian stub：
+插件测试不需要启动 Obsidian，使用 `packages/obsidian/test` 内的 Obsidian stub（已并入 `npm run verify` 与 CI）：
 
 ```bash
-node --import ./packages/obsidian/test/register.mjs --test "packages/obsidian/test/*.test.mjs"
-npx eslint packages/obsidian/src packages/obsidian/test
+npm run test:obsidian
+npm run lint
 ```
 
 当前测试覆盖命令/菜单/头部按钮注册、Obsidian 方言与双链、公式/callout、输出目录迁移、本地只读服务、页面导出、自检、`.mdx` 阅读映射与自定义视图、Chrome 完整 MDX 编译、`.mdx` 图片附件与表格组件升级等（61 条）。
