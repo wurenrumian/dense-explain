@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { register } from 'node:module';
@@ -51,7 +51,11 @@ test('Chart normalizes an unknown type to a bar chart and badge', async () => {
 });
 
 test('Grid column counts have real CSS rules', () => {
-  const css = readFileSync(path.join(repoRoot, 'src', 'styles', 'core.css'), 'utf8');
+  const coreDir = path.join(repoRoot, 'src', 'styles', 'core');
+  const css = readdirSync(coreDir)
+    .filter(name => name.endsWith('.css'))
+    .map(name => readFileSync(path.join(coreDir, name), 'utf8'))
+    .join('\n');
   for (const columns of [2, 3, 4]) {
     assert.ok(
       css.includes(`.semantic-grid.grid-${columns} {`),

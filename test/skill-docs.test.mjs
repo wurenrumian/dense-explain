@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { register } from 'node:module';
@@ -18,7 +18,9 @@ register('./support/jsx-css-hook.mjs', import.meta.url);
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...parts) => readFileSync(path.join(repoRoot, ...parts), 'utf8');
 
-const componentsSource = read('src', 'components', 'MDXComponents.jsx');
+const mdxComponentFiles = readdirSync(path.join(repoRoot, 'src', 'components', 'mdx'))
+  .filter(name => name.endsWith('.jsx'))
+  .map(name => read('src', 'components', 'mdx', name));
 const catalogue = read('skills', 'dense-explain', 'references', 'components.md');
 const diagnostics = read('skills', 'dense-explain', 'references', 'diagnostics.md');
 const skill = read('skills', 'dense-explain', 'SKILL.md');
@@ -34,51 +36,55 @@ function objectPatternProps(pattern) {
 }
 
 function componentSignatures() {
-  const ast = parse(componentsSource, { sourceType: 'module', plugins: ['jsx'] });
   const signatures = new Map();
   const arrayDefaults = new Map();
 
-  const addFunction = declaration => {
-    if (declaration?.type !== 'FunctionDeclaration') return;
-    const name = declaration.id.name;
-    const pattern = declaration.params[0];
-    signatures.set(name, objectPatternProps(pattern));
-    const arrays = (pattern?.properties || [])
-      .filter(
-        property =>
-          property.type === 'ObjectProperty' &&
-          property.value.type === 'AssignmentPattern' &&
-          property.value.right.type === 'ArrayExpression'
-      )
-      .map(property => property.key.name || property.key.value);
-    arrayDefaults.set(name, arrays);
-  };
+  for (const source of mdxComponentFiles) {
+    const ast = parse(source, { sourceType: 'module', plugins: ['jsx'] });
 
-  for (const statement of ast.program.body) {
-    if (statement.type === 'FunctionDeclaration') addFunction(statement);
-    if (statement.type === 'ExportNamedDeclaration') addFunction(statement.declaration);
-  }
+    const addFunction = declaration => {
+      if (declaration?.type !== 'FunctionDeclaration') return;
+      const name = declaration.id.name;
+      const pattern = declaration.params[0];
+      signatures.set(name, objectPatternProps(pattern));
+      const arrays = (pattern?.properties || [])
+        .filter(
+          property =>
+            property.type === 'ObjectProperty' &&
+            property.value.type === 'AssignmentPattern' &&
+            property.value.right.type === 'ArrayExpression'
+        )
+        .map(property => property.key.name || property.key.value);
+      arrayDefaults.set(name, arrays);
+    };
 
-  for (const statement of ast.program.body) {
-    if (statement.type !== 'ExportNamedDeclaration') continue;
-    const declaration = statement.declaration;
-
-    if (declaration?.type === 'VariableDeclaration') {
-      for (const declarator of declaration.declarations) {
-        if (declarator.id.type !== 'Identifier' || declarator.init?.type !== 'Identifier') continue;
-        const source = declarator.init.name;
-        if (!signatures.has(source)) continue;
-        signatures.set(declarator.id.name, [...signatures.get(source)]);
-        arrayDefaults.set(declarator.id.name, [...(arrayDefaults.get(source) || [])]);
-      }
+    for (const statement of ast.program.body) {
+      if (statement.type === 'FunctionDeclaration') addFunction(statement);
+      if (statement.type === 'ExportNamedDeclaration') addFunction(statement.declaration);
     }
 
-    for (const specifier of statement.specifiers || []) {
-      if (specifier.type !== 'ExportSpecifier' || !signatures.has(specifier.local.name)) continue;
-      signatures.set(specifier.exported.name, [...signatures.get(specifier.local.name)]);
-      arrayDefaults.set(specifier.exported.name, [
-        ...(arrayDefaults.get(specifier.local.name) || [])
-      ]);
+    for (const statement of ast.program.body) {
+      if (statement.type !== 'ExportNamedDeclaration') continue;
+      const declaration = statement.declaration;
+
+      if (declaration?.type === 'VariableDeclaration') {
+        for (const declarator of declaration.declarations) {
+          if (declarator.id.type !== 'Identifier' || declarator.init?.type !== 'Identifier')
+            continue;
+          const local = declarator.init.name;
+          if (!signatures.has(local)) continue;
+          signatures.set(declarator.id.name, [...signatures.get(local)]);
+          arrayDefaults.set(declarator.id.name, [...(arrayDefaults.get(local) || [])]);
+        }
+      }
+
+      for (const specifier of statement.specifiers || []) {
+        if (specifier.type !== 'ExportSpecifier' || !signatures.has(specifier.local.name)) continue;
+        signatures.set(specifier.exported.name, [...signatures.get(specifier.local.name)]);
+        arrayDefaults.set(specifier.exported.name, [
+          ...(arrayDefaults.get(specifier.local.name) || [])
+        ]);
+      }
     }
   }
 

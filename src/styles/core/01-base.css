@@ -1,0 +1,150 @@
+/* ==========================================================================
+   DESIGN SYSTEM (Editorial / Knowledge Atlas Style)
+   Structure only — every color lives in tokens.css (default) and
+   skins.css (per-skin palettes), keyed by [data-skin] x [data-theme].
+   ========================================================================== */
+
+/* ==========================================================================
+   RESET & BASE TYPOGRAPHY
+   ========================================================================== */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  transition: background-color 0.3s ease, color 0.3s ease;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Editorial Title Font Styling */
+h1, h2, h3 {
+  font-family: var(--font-heading);
+  text-wrap: balance;
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+/* ==========================================================================
+   COMPONENT STYLE PACKS — typographic voice
+   The un-scoped structure rules below are the `classic` base; each pack only
+   re-voices the role tokens from tokens.css, so structure never hardcodes a
+   family. manuscript is serif-led marginalia; classic is a clean sans card set.
+   ========================================================================== */
+
+[data-style='classic'] {
+  --font-heading: var(--font-sans);
+  --font-lead: var(--font-sans);
+  --font-label: var(--font-sans);
+  --label-transform: none;
+  --label-tracking: 0;
+  --lead-style: normal;
+}
+
+[data-style='manuscript'] {
+  --font-heading: var(--font-serif);
+  --font-lead: var(--font-serif);
+  --font-label: var(--font-sans);
+  --label-transform: uppercase;
+  --label-tracking: 0.08em;
+  --lead-style: italic;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  outline: none;
+}
+
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+}
+
+/* Optional semantic layout primitives */
+.semantic-stack { display: flex; flex-direction: column; }
+.semantic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.semantic-grid.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.semantic-grid.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.semantic-grid.grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.semantic-split { display: grid; grid-template-columns: var(--split-ratio, 1fr 1fr); align-items: start; }
+.gap-sm { gap: 8px; } .gap-md { gap: 16px; } .gap-lg { gap: 28px; }
+.timeline-time { margin-left: 8px; color: var(--text-muted); font-size: 11px; }
+@media (max-width: 720px) {
+  .semantic-grid.grid-2, .semantic-grid.grid-3, .semantic-grid.grid-4 { grid-template-columns: 1fr; }
+}
+.semantic-tabs details { border-bottom: 1px solid var(--border-subtle); padding: 8px 0; }
+.semantic-tabs summary { cursor: pointer; font-weight: 700; color: var(--text-primary); }
+.mermaid-tools { display: inline-flex; align-items: center; gap: 6px; }
+.mermaid-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-1);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+.mermaid-tools button:hover { color: var(--primary); border-color: var(--primary); }
+.mermaid-tools button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* The diagram frame is a bounded viewport, not a loose box: the head keeps its
+   own height and the canvas takes the rest, so a fixed `height` prop contains
+   the drawing instead of letting it paint past the border. The SVG is scaled to
+   fit with its own preserveAspectRatio; clicking opens the full-size viewer. */
+.mermaid-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 4px;
+  cursor: zoom-in;
+}
+.mermaid-canvas-inner {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+}
+.mermaid-canvas svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
+
+/* Scrollbar beautification */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-medium);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}

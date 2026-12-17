@@ -1,0 +1,684 @@
+/* ===========================================================================
+   CONTINUOUS READING CARRIER
+   =========================================================================== */
+.continuous-page {
+  position: relative;
+  min-height: 100dvh;
+  padding: 56px 32px 96px;
+  background: var(--bg-canvas);
+}
+
+.continuous-toolbar {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: 60;
+}
+
+/* Scope the toolbar card look to the two top-level buttons only — the skin
+   picker's dropdown options live inside .skin-picker and must not inherit it. */
+.continuous-toolbar > button,
+.continuous-toolbar .skin-picker-btn {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-2);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+}
+
+.continuous-toolbar > button:hover,
+.continuous-toolbar .skin-picker-btn:hover { border-color: var(--border-strong); }
+.continuous-toolbar > button:active,
+.continuous-toolbar .skin-picker-btn:active { transform: translateY(1px); }
+
+html[data-carrier='scroll'],
+html[data-carrier='scroll'] body,
+html[data-carrier='scroll'] #root {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+}
+
+.continuous-document {
+  /* One centred column. The reading carrier used to be 1120px wide with the
+     prose inset from it, which left the title, headings, text and wide blocks
+     on different axes. Everything now shares this single measure, so a section
+     rule, its heading, its paragraphs and its cards line up. */
+  width: min(880px, 100%);
+  margin: 0 auto;
+  --scroll-block-gap: 18px;
+  --scroll-grid-gap: 16px;
+}
+
+.continuous-spacing-compact { --scroll-block-gap: 10px; --scroll-grid-gap: 10px; }
+.continuous-spacing-comfortable { --scroll-block-gap: 18px; --scroll-grid-gap: 16px; }
+.continuous-spacing-airy { --scroll-block-gap: 28px; --scroll-grid-gap: 24px; }
+
+.continuous-header {
+  margin: 0 0 56px;
+  padding: 0 0 24px;
+  border-bottom: 2px solid var(--primary);
+}
+
+.continuous-header > p {
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  font-family: var(--font-label);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: var(--label-tracking);
+  text-transform: var(--label-transform);
+}
+
+.continuous-header h1 {
+  margin: 0 0 16px;
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: clamp(30px, 4vw, 48px);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.continuous-header > div {
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.continuous-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--scroll-block-gap);
+  margin: 0 0 48px;
+  padding: 0 0 48px;
+  border-bottom: 1px solid var(--border-medium);
+}
+
+.continuous-section.continuous-spacing-compact { --scroll-block-gap: 10px; --scroll-grid-gap: 10px; }
+.continuous-section.continuous-spacing-comfortable { --scroll-block-gap: 18px; --scroll-grid-gap: 16px; }
+.continuous-section.continuous-spacing-airy { --scroll-block-gap: 28px; --scroll-grid-gap: 24px; }
+
+/* Wide sections break out of the 880px reading column symmetrically so dense
+   horizontal blocks (full-width tables, matrices) get room without moving the
+   page axis. The margin keeps the wider box centred on the viewport and
+   collapses to flush when the viewport itself is the constraint. */
+.continuous-section-wide {
+  width: min(1240px, calc(100vw - 32px));
+  margin-left: max(calc(50% - 620px), calc(50% - (100vw - 32px) / 2));
+}
+.continuous-section > * { margin-top: 0; margin-bottom: 0; }
+
+.continuous-section > h2,
+.continuous-model-pair h2 {
+  margin: 0 0 14px;
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: 21px;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.continuous-prose {
+  margin: 0 0 18px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.72;
+}
+
+.continuous-grid {
+  display: grid;
+  gap: var(--scroll-grid-gap, 16px);
+  align-items: stretch;
+}
+
+.continuous-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.continuous-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.continuous-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.semantic-flow-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 14px 0;
+  padding: 10px;
+  border: 1px solid var(--border-medium);
+  border-top: 2px solid var(--primary);
+  border-radius: var(--radius-3);
+  background: var(--bg-surface);
+}
+
+.flow-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: start;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--bg-card);
+}
+
+.step-num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg-highlight);
+  color: var(--text-accent);
+  font: 700 11px/1 ui-monospace, monospace;
+}
+
+.step-text { color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+.step-text strong, .step-text small { display: block; }
+.step-text strong { color: var(--text-primary); font-size: 12px; }
+.step-text small { margin-top: 3px; color: var(--text-secondary); }
+.step-arrow { display: none; }
+
+.semantic-overview,
+.semantic-definition,
+.semantic-mechanism,
+.semantic-prerequisite,
+.semantic-input,
+.semantic-output,
+.semantic-glossary-item,
+.semantic-example,
+.semantic-boundary,
+.semantic-counterexample {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-2);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.semantic-definition { border-top: 2px solid var(--border-strong); }
+.semantic-mechanism { background: color-mix(in srgb, var(--bg-surface) 82%, var(--bg-card)); }
+.semantic-example { background: var(--bg-card); box-shadow: inset 0 0 0 1px var(--border-subtle); }
+.semantic-boundary { border-style: dashed; }
+.semantic-counterexample { border-style: dotted; }
+.semantic-glossary-item { border-bottom-color: var(--border-strong); }
+
+.semantic-stack:has(> .semantic-definition, > .semantic-mechanism, > .semantic-boundary) {
+  margin: 14px 0;
+  padding: 10px 16px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-3);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.semantic-stack:has(> .semantic-definition, > .semantic-mechanism, > .semantic-boundary) > .semantic-definition,
+.semantic-stack:has(> .semantic-definition, > .semantic-mechanism, > .semantic-boundary) > .semantic-mechanism,
+.semantic-stack:has(> .semantic-definition, > .semantic-mechanism, > .semantic-boundary) > .semantic-boundary {
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.semantic-stack:has(> .semantic-definition, > .semantic-mechanism, > .semantic-boundary) > :last-child {
+  border-bottom: 0;
+}
+
+.continuous-grid > .semantic-framework-model,
+.continuous-grid > .semantic-model-matrix,
+.continuous-grid > .semantic-model-formula,
+.continuous-grid > .semantic-model-pyramid,
+.continuous-grid > .semantic-model-funnel,
+.continuous-grid > .semantic-decision-matrix,
+.continuous-grid > .semantic-failure-mode,
+.continuous-grid > .semantic-tradeoff,
+.continuous-grid > .semantic-stack {
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+}
+
+.continuous-grid > .semantic-stack {
+  justify-content: space-between;
+}
+
+.continuous-content > .semantic-framework-model,
+.continuous-content > .semantic-model-matrix,
+.continuous-content > .semantic-model-formula,
+.continuous-content > .semantic-model-pyramid,
+.continuous-content > .semantic-model-funnel,
+.continuous-section > .semantic-framework-model,
+.continuous-section > .semantic-model-matrix,
+.continuous-section > .semantic-model-formula,
+.continuous-section > .semantic-model-pyramid,
+.continuous-section > .semantic-model-funnel,
+.continuous-section > .semantic-decision-matrix,
+.continuous-section > .semantic-evidence {
+  max-width: none;
+}
+
+.continuous-model-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0 0 48px;
+  padding: 0 0 48px;
+  border-bottom: 1px solid var(--border-medium);
+}
+
+.continuous-model-pair > div {
+  min-width: 0;
+}
+
+.continuous-model-pair .semantic-model-pyramid,
+.continuous-model-pair .semantic-model-funnel {
+  height: calc(100% - 42px);
+  margin: 0;
+}
+
+/* The interactive carrier keeps its canvas, but no longer imitates a loose board. */
+
+/* The drill-down entrance is the primary navigation affordance; give it the
+   full board width so its child cards can form a proper grid instead of being
+   stacked inside one third of a row. */
+
+@media (max-width: 1120px) {
+  .continuous-model-pair { grid-template-columns: 1fr; }
+  .continuous-model-pair .semantic-model-pyramid,
+  .continuous-model-pair .semantic-model-funnel { height: auto; }
+  .continuous-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .continuous-page { padding: 32px 16px 64px; }
+  .continuous-toolbar { top: 10px; right: 10px; }
+  .continuous-header { margin-bottom: 36px; }
+  .continuous-section { margin-bottom: 36px; padding-bottom: 36px; }
+  .continuous-model-pair { margin-bottom: 36px; padding-bottom: 36px; }
+  .continuous-grid-2,
+  .continuous-grid-3,
+  .continuous-grid-4 { grid-template-columns: 1fr; }
+}
+
+/* ===========================================================================
+   READING TYPOGRAPHY
+
+   A single configurable scale drives the continuous-reading carrier. The shell
+   sets --reading-scale / --reading-line-height from its `fontSize`, `scale` and
+   `lineHeight` props; everything below reads those tokens. Defaults live on
+   :root so atlas content and standalone components can opt in too.
+   =========================================================================== */
+
+:root {
+  --reading-base: 17px;
+  --reading-scale: 1;
+  --reading-line-height: 1.8;
+  --reading-ui-scale: calc(1 + (var(--reading-scale) - 1) * 0.55);
+}
+
+.continuous-document {
+  font-size: calc(var(--reading-base) * var(--reading-scale));
+  line-height: var(--reading-line-height);
+}
+
+/* Later rules intentionally override the fixed sizes above. */
+.continuous-prose {
+  font-size: calc(var(--reading-base) * var(--reading-scale));
+  line-height: var(--reading-line-height);
+}
+
+/* Plain-Markdown flow inside prose (converted .md documents and hand-written
+   prose alike): headings, lists, tables, code and quotes rendered from raw
+   Markdown elements need the same themed typography the components get.
+   Element selectors only, so the dead-class audit stays meaningful. */
+.continuous-prose > :first-child { margin-top: 0; }
+.continuous-prose > :last-child { margin-bottom: 0; }
+.continuous-prose p { margin: 0 0 1em; }
+.continuous-prose h3,
+.continuous-prose h4,
+.continuous-prose h5,
+.continuous-prose h6 {
+  margin: 1.5em 0 0.55em;
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  line-height: 1.35;
+}
+.continuous-prose h3 { font-size: calc(19px * var(--reading-scale)); }
+.continuous-prose h4 { font-size: calc(16px * var(--reading-scale)); }
+.continuous-prose h5 { font-size: calc(15px * var(--reading-scale)); }
+.continuous-prose h6 { font-size: calc(13px * var(--reading-scale)); color: var(--text-secondary); }
+.continuous-prose ul,
+.continuous-prose ol { margin: 0 0 1em; padding-left: 1.5em; }
+.continuous-prose li { margin: 0.3em 0; }
+.continuous-prose li::marker { color: var(--text-secondary); }
+.continuous-prose a { color: var(--text-accent); text-underline-offset: 2px; }
+.continuous-prose strong,
+.continuous-prose b { color: var(--text-primary); }
+.continuous-prose blockquote {
+  margin: 0 0 1em;
+  padding: 0.15em 0 0.15em 1em;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+.continuous-prose blockquote > :last-child { margin-bottom: 0; }
+.continuous-prose pre {
+  margin: 0 0 1em;
+  padding: 12px 14px;
+  overflow-x: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-2);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  line-height: 1.55;
+}
+.continuous-prose code {
+  font-family: var(--font-mono);
+}
+.continuous-prose :not(pre) > code {
+  padding: 0.08em 0.35em;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  font-size: 0.85em;
+}
+.continuous-prose pre code { padding: 0; background: transparent; border: 0; font-size: 1em; }
+.continuous-prose table {
+  display: block;
+  width: 100%;
+  margin: 0 0 1em;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.88em;
+  line-height: 1.5;
+}
+.continuous-prose th,
+.continuous-prose td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+.continuous-prose thead th {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-medium);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+.continuous-prose hr { margin: 1.6em 0; border: 0; border-top: 1px solid var(--border-medium); }
+.continuous-prose img { max-width: 100%; height: auto; }
+.continuous-prose input[type='checkbox'] { margin-right: 0.35em; accent-color: var(--primary); }
+.continuous-prose del { color: var(--text-secondary); }
+.continuous-prose section[data-footnotes] {
+  margin-top: 1.5em;
+  padding-top: 1em;
+  border-top: 1px solid var(--border-medium);
+  font-size: 0.88em;
+}
+
+.continuous-header > div {
+  font-size: calc(var(--reading-base) * var(--reading-scale));
+  line-height: var(--reading-line-height);
+}
+
+.continuous-header h1 {
+  font-size: clamp(calc(30px * var(--reading-scale)), 4vw, calc(48px * var(--reading-scale)));
+}
+
+.continuous-section > h2 {
+  font-size: calc(21px * var(--reading-scale));
+}
+
+/* Inner component text scales gently so compact models do not overflow. */
+.continuous-document .semantic-overview,
+.continuous-document .semantic-definition,
+.continuous-document .semantic-mechanism,
+.continuous-document .semantic-prerequisite,
+.continuous-document .semantic-input,
+.continuous-document .semantic-output,
+.continuous-document .semantic-glossary-item,
+.continuous-document .semantic-example,
+.continuous-document .semantic-boundary,
+.continuous-document .semantic-counterexample,
+.continuous-document .framework-model-element span,
+.continuous-document .model-matrix-cell span,
+.continuous-document .model-pyramid-level span,
+.continuous-document .model-funnel-step span,
+.continuous-document .tradeoff-option span,
+.continuous-document .code-block {
+  font-size: calc(14px * var(--reading-ui-scale));
+}
+
+/* ---- Reading progress ---- */
+
+.reading-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  width: 100%;
+  height: 3px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
+.reading-progress-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--progress-gradient);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 80ms linear;
+}
+
+/* ---- Table of contents (hover panel) ----
+
+   The reading column stays centred at every width, so the outline no longer
+   occupies a gutter. It lives in a slim tab pinned to the left edge: hovering
+   (or focusing, or tapping) the tab slides the full outline out, and leaving
+   both the tab and the panel lets it fall away. No permanent chrome, no scrim
+   competing with the page. */
+
+.continuous-content {
+  min-width: 0;
+}
+
+/* Provenance footer: quiet enough to sit under the last section, but present
+   in every carrier (CLI build, preview, Obsidian page). */
+.continuous-credit {
+  margin: 48px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+.continuous-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.continuous-credit a:hover {
+  color: var(--text-secondary);
+}
+
+.scroll-toc-trigger {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  z-index: 69;
+  display: grid;
+  width: 20px;
+  height: 76px;
+  margin-top: -38px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--border-medium);
+  border-left: 0;
+  border-radius: 0 var(--radius-2) var(--radius-2) 0;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  box-shadow: var(--shadow-card);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  writing-mode: vertical-rl;
+  opacity: 0.75;
+  transition:
+    opacity var(--motion-base) var(--ease-standard),
+    color var(--motion-base) var(--ease-standard),
+    transform 240ms var(--ease-out);
+}
+
+/* The tab is 20px wide; the hover/focus target around it is not. */
+.scroll-toc-trigger::before {
+  content: '';
+  position: absolute;
+  inset: -30px -12px -30px -2px;
+}
+
+.scroll-toc-trigger:hover,
+.scroll-toc-trigger:focus-visible,
+.scroll-toc-trigger[aria-expanded='true'] {
+  opacity: 1;
+  color: var(--text-accent);
+  border-color: var(--border-strong);
+  transform: translateX(2px);
+}
+
+.scroll-toc-panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 71;
+  /* Follow the page margin so opening the panel does not cut into the reading
+     column; keep a small gap and shrink down to a usable 160px drawer before
+     letting it overlap on narrow screens. */
+  width: clamp(160px, calc((100vw - 880px) / 2 - 12px), 320px);
+  padding: 20px 20px 32px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--border-medium);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+  /* Stays mounted in both directions so the outline slides out and back in
+     instead of snapping: ease-out travel on the way in, a slower symmetric
+     ease on the way out, and visibility held until the exit finishes. */
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-100%);
+  transition:
+    transform 460ms var(--ease-standard),
+    opacity 320ms var(--ease-standard),
+    visibility 0s linear 460ms;
+  will-change: transform;
+}
+
+.scroll-toc-panel.is-open {
+  visibility: visible;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    transform 300ms var(--ease-out),
+    opacity 180ms var(--ease-standard),
+    visibility 0s;
+}
+
+.scroll-toc-panel:focus { outline: none; }
+
+.scroll-toc-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.scroll-toc-close:hover {
+  border-color: var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.scroll-toc-title {
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.scroll-toc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-left: 1px solid var(--border-subtle);
+  counter-reset: toc;
+}
+
+.scroll-toc-list li {
+  counter-increment: toc;
+}
+
+.scroll-toc-list a {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px;
+  align-items: baseline;
+  margin-left: -1px;
+  padding: 6px 8px 6px 0;
+  border-left: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.scroll-toc-list a::before {
+  content: counter(toc, decimal-leading-zero);
+  color: var(--text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: color 0.15s ease;
+}
+
+.scroll-toc-list a:hover {
+  color: var(--text-primary);
+}
+
+.scroll-toc-list a:hover::before {
+  color: var(--text-secondary);
+}
+
+.scroll-toc-list li.active a {
+  border-left-color: var(--primary);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.scroll-toc-list li.active a::before {
+  color: var(--primary-light);
+}

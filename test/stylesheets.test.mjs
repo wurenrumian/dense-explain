@@ -23,6 +23,9 @@ test('the stylesheet entry imports every stylesheet in src/styles', () => {
     ...readdirSync(stylesDir)
       .filter(name => name.endsWith('.css') && name !== 'concept-explain.css')
       .map(name => name),
+    ...readdirSync(path.join(stylesDir, 'core'))
+      .filter(name => name.endsWith('.css'))
+      .map(name => `core/${name}`),
     ...readdirSync(path.join(stylesDir, 'packs'))
       .filter(name => name.endsWith('.css'))
       .map(name => `packs/${name}`)

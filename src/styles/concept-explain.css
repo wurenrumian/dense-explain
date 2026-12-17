@@ -3,14 +3,18 @@
 /* ==========================================================================
    DENSE EXPLAIN STYLESHEET — entry point.
    The order below is the cascade: tokens define the variables, skins override
-   the palette, core.css holds all structure, the component style packs come
-   next so they can restate the shared grammar for [data-style], and motion.css
-   closes the file so its reduced-motion guard outranks every pack.
+   the palette, core/* holds all structure in cascade order, the component style
+   packs come next so they can restate the shared grammar for [data-style], and
+   motion.css closes the file so its reduced-motion guard outranks every pack.
    ========================================================================== */
 
 @import './tokens.css';
 @import './skins.css';
-@import './core.css';
+@import './core/01-base.css';
+@import './core/02-blocks.css';
+@import './core/03-components.css';
+@import './core/04-scroll.css';
+@import './core/05-extensions.css';
 @import './packs/manuscript.css';
 @import './packs/shadcn.css';
 @import './packs/elastic.css';

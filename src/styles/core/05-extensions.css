@@ -1,0 +1,718 @@
+/* ===========================================================================
+   EXTENSION COMPONENTS: math, charts, figures, citations
+   =========================================================================== */
+
+/* ---- Math ---- */
+
+.semantic-math {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.semantic-math .katex {
+  font-size: 1.02em;
+}
+
+.semantic-math-block {
+  overflow-x: auto;
+}
+
+.math-block-expression {
+  margin: 6px 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--bg-card);
+  text-align: center;
+}
+
+.math-block-expression .katex-display {
+  margin: 0;
+}
+
+.math-error {
+  color: var(--accent-rose);
+}
+
+/* ---- Charts ---- */
+
+.semantic-chart {
+  --component-accent: var(--primary);
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-medium);
+  border-top: 2px solid var(--component-accent);
+  border-radius: var(--radius-3);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.chart-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-bar { fill: var(--chart-color, var(--primary)); }
+.chart-slice { fill: var(--chart-color, var(--primary)); }
+.chart-line {
+  fill: none;
+  stroke: var(--chart-color, var(--primary));
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart-point { fill: var(--chart-color, var(--primary)); }
+
+.chart-grid line {
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+.chart-axis-value,
+.chart-axis-label {
+  fill: var(--text-dim);
+  font-size: 11px;
+  font-family: var(--font-body);
+  font-variant-numeric: var(--numeric-variant);
+}
+
+.chart-axis-value { text-anchor: end; }
+.chart-bar-value { fill: var(--text-secondary); font-size: 10px; font-weight: 600; font-family: var(--font-body); font-variant-numeric: var(--numeric-variant); }
+
+.chart-legend-swatch { fill: var(--chart-color, var(--primary)); }
+.chart-legend-label { fill: var(--text-secondary); font-size: 11px; font-family: var(--font-body); }
+.chart-empty { padding: 24px; color: var(--text-dim); font-size: 13px; text-align: center; }
+
+.semantic-chart {
+  --chart-1: var(--primary);
+  --chart-2: var(--accent-cyan);
+  --chart-3: var(--accent-emerald);
+  --chart-4: var(--accent-amber);
+  --chart-5: var(--accent-rose);
+  --chart-6: var(--accent-purple);
+}
+
+/* ---- Figures ---- */
+
+.semantic-figure {
+  margin: 14px 0;
+  padding: 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-3);
+  background: var(--bg-surface);
+}
+
+.semantic-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-2);
+  background: var(--bg-subtle);
+}
+
+/* Click-to-zoom trigger. The wrapper is a button so the affordance is reachable
+   by keyboard, but it must read as the image itself rather than as chrome. */
+.figure-zoom-trigger {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-2);
+  background: none;
+  line-height: 0;
+  cursor: zoom-in;
+}
+
+.figure-zoom-trigger:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.figure-zoom-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-2);
+  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.7;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.figure-zoom-trigger:hover .figure-zoom-hint,
+.figure-zoom-trigger:focus-visible .figure-zoom-hint {
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+/* ---- Image zoom overlay ---- */
+
+.image-zoom-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  /* How much of the viewport a full-size diagram may fill; the reader's fit
+     math and the small-screen override both read it. */
+  --zoom-fit-h: 84vh;
+  background: var(--overlay-scrim);
+  /* Clip at the viewport, not at the media box: the zoom transform does not
+     change layout size, so a stage-sized clip would only ever reveal what the
+     un-zoomed element already covered. */
+  overflow: hidden;
+}
+
+.image-zoom-stage {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: visible;
+  cursor: grab;
+  touch-action: none;
+}
+
+.image-zoom-stage.is-dragging { cursor: grabbing; }
+
+/* The pan/zoom transform rides a wrapper so the viewer can hold an <img> or a
+   rendered diagram without duplicating the gesture logic. */
+.image-zoom-target {
+  display: block;
+  transition: transform 0.12s ease-out;
+  will-change: transform;
+  user-select: none;
+}
+
+.image-zoom-stage img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(94vw, 1800px);
+  max-height: 84vh;
+  border-radius: var(--radius-2);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-modal);
+  user-select: none;
+}
+
+.image-zoom-stage.is-dragging .image-zoom-target { transition: none; }
+
+/* A diagram keeps its natural aspect inside the viewer and paints on the
+   diagram canvas tone, so labels stay legible over the dark scrim. It is a
+   vector: the reader multiplies its layout width by `--zoom` (a number handed
+   down by ZoomOverlay) instead of scaling a rasterised layer, so every step of
+   the zoom re-renders sharp. `--diagram-w` / `--diagram-ratio` come from the
+   SVG's own viewBox: the fit fills the viewport, never past twice the natural
+   width, and a tall chart is bounded by the height instead — so opening a
+   narrow chart no longer paints a wide empty slab. */
+.mermaid-zoom-canvas svg {
+  display: block;
+  width: calc(min(94vw, calc(var(--diagram-w, 1800px) * 2), calc(var(--zoom-fit-h, 84vh) * var(--diagram-ratio, 1.78))) * var(--zoom, 1));
+  height: auto;
+  max-width: none;
+  max-height: none;
+  border-radius: var(--radius-3);
+  background: var(--pele-bg);
+  box-shadow: var(--shadow-modal);
+}
+
+.image-zoom-caption {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  max-width: min(90vw, 900px);
+  transform: translateX(-50%);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.image-zoom-caption b {
+  margin-right: 8px;
+  color: var(--text-accent);
+}
+
+.image-zoom-toolbar {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-3);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+  color: var(--text-secondary);
+}
+
+.image-zoom-toolbar button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-1);
+  color: inherit;
+  font-size: 14px;
+}
+
+.image-zoom-toolbar button:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.image-zoom-toolbar span {
+  min-width: 46px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image-zoom-target { transition: none; }
+}
+
+@media (max-width: 760px) {
+  .image-zoom-overlay { padding: 12px; --zoom-fit-h: 74vh; }
+  .image-zoom-stage img { max-height: 74vh; }
+  .image-zoom-caption { top: 10px; font-size: 12px; }
+}
+
+.semantic-figure figcaption {
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.figure-label {
+  margin-right: 8px;
+  color: var(--text-accent);
+  font-weight: 700;
+}
+
+/* In-text reference to a numbered figure; mirrors the citation affordance. */
+.semantic-figure-ref {
+  color: var(--text-accent);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+}
+
+.semantic-figure-ref:hover {
+  border-bottom-style: solid;
+}
+
+.semantic-figure-ref[data-missing="true"] {
+  color: var(--text-dim);
+}
+
+.figure-placeholder {
+  padding: 32px;
+  border: 1px dashed var(--border-medium);
+  border-radius: var(--radius-2);
+  color: var(--text-dim);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---- Citations ---- */
+
+.semantic-cite {
+  margin: 0 1px;
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+.semantic-cite a {
+  display: inline-block;
+  padding: 0 3px;
+  border-radius: var(--radius-1);
+  color: var(--text-accent);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.semantic-cite a:hover { background: var(--bg-highlight); }
+.semantic-cite[data-missing='true'] a { color: var(--accent-rose); }
+
+.semantic-references {
+  --component-accent: var(--primary);
+  margin: 18px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-medium);
+  border-top: 2px solid var(--component-accent);
+  border-radius: var(--radius-3);
+  background: var(--bg-surface);
+}
+
+.reference-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: reference;
+}
+
+.reference-item {
+  position: relative;
+  padding: 8px 0 8px 30px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+  counter-increment: reference;
+}
+
+.reference-item:first-child { border-top: 0; }
+
+.reference-item::before {
+  content: '[' counter(reference) ']';
+  position: absolute;
+  left: 0;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.reference-authors { color: var(--text-secondary); }
+.reference-year { margin-left: 6px; color: var(--text-dim); }
+
+.reference-title {
+  margin-left: 6px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+a.reference-title:hover { color: var(--text-accent); }
+
+.reference-source,
+.reference-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.reference-item:target {
+  background: var(--bg-highlight);
+  border-radius: var(--radius-2);
+}
+
+/* ===========================================================================
+   MOTION — classic base
+
+   Structure is shared, so the un-scoped layer carries one restrained motion
+   grammar: content rises and assembles in order on mount, revealed bodies
+   unfold, diagrams and charts draw themselves, and surfaces answer the pointer
+   through tint and rules — never a nudge. Each component style pack re-voices
+   the feel further down. `animation-fill-mode: backwards` keeps the entrance
+   from leaving a permanent transform on a container (which would re-anchor any
+   absolutely positioned widget inside it).
+   =========================================================================== */
+
+/* Content rises on mount. Only one level per nesting is given travel (an outer
+   card rises, the items inside it fade) so motion never compounds. */
+.continuous-header, .continuous-section > * {
+  animation: ca-rise var(--motion-slow) var(--ease-out) backwards;
+}
+
+/* Inner units fade in, staggered with the rest of their row. */
+.framework-model-element, .model-matrix-cell, .model-pyramid-level, .model-funnel-step, .tradeoff-option, .semantic-flow-steps > .flow-step, .relation-path-node, .relation-map-row, .reference-item, .semantic-decision-matrix tbody tr, .semantic-compare-table tbody tr {
+  animation: ca-fade var(--motion-base) var(--ease-standard) backwards;
+}
+
+/* A revealed tab / accordion body unfolds instead of snapping open. */
+.semantic-tabs details > div {
+  animation: ca-unfold var(--motion-base) var(--ease-out) backwards;
+}
+
+/* Index chips pop in a beat after the surface they sit on. */
+.step-num,
+.model-pyramid-level .framework-model-index,
+.framework-model-element .framework-model-index {
+  animation: ca-pop var(--motion-base) var(--ease-out) backwards;
+  animation-delay: calc(var(--stagger, 0ms) + 120ms);
+}
+
+/* Charts draw themselves once the panel has arrived: bars grow from the
+   baseline, a line traces its path (pathLength="1" normalizes the metric),
+   and points pop in behind it. */
+.chart-bar {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: ca-grow 700ms var(--ease-out) backwards;
+  animation-delay: calc(var(--stagger, 0ms) + 160ms);
+}
+
+.chart-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: ca-draw 900ms var(--ease-out) both;
+  animation-delay: calc(var(--stagger, 0ms) + 160ms);
+}
+
+.chart-point {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ca-pop 380ms var(--ease-out) backwards;
+  animation-delay: calc(var(--stagger, 0ms) + 420ms);
+}
+
+.chart-slice {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ca-pop 520ms var(--ease-out) backwards;
+}
+
+/* A rendered diagram fades in once Pele inserts it. */
+.mermaid-canvas svg {
+  animation: ca-fade calc(var(--motion-base) + 120ms) var(--ease-standard) backwards;
+}
+
+/* Labels, citations and the table of contents take their color in. */
+.semantic-tag,
+.semantic-cite a,
+.scroll-toc-list a,
+.semantic-tabs summary {
+  transition: color var(--motion-fast) var(--ease-standard),
+              background-color var(--motion-fast) var(--ease-standard),
+              border-color var(--motion-fast) var(--ease-standard);
+}
+
+/* Step cards read as one sequence; a hover only warms the step. */
+.flow-step {
+  transition: background-color var(--motion-base) var(--ease-standard),
+              border-color var(--motion-base) var(--ease-standard);
+}
+
+.flow-step:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+/* Data rows highlight under the pointer. */
+.semantic-decision-matrix tbody tr,
+.semantic-compare-table tbody tr {
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+.semantic-decision-matrix tbody tr:hover td,
+.semantic-compare-table tbody tr:hover td {
+  background: var(--bg-hover-soft);
+}
+
+/* Chart marks take their fill and stroke in rather than flipping to it. */
+.chart-bar,
+.chart-slice,
+.chart-point,
+.chart-line {
+  transition: fill var(--motion-base) var(--ease-standard),
+              stroke var(--motion-base) var(--ease-standard);
+}
+
+/* ===========================================================================
+   EXTENSION COMPONENTS — quote, checklist, review stamp, property list, tree,
+   code tabs and annotated code. Base (classic) grammar; the style packs
+   re-voice these surfaces like the rest of the library.
+   =========================================================================== */
+
+/* -- Quote: a serif pull-quote hung off a rule, not a box. -- */
+.semantic-quote {
+  margin: 16px 0;
+  padding: 4px 0 4px 16px;
+  border-inline-start: 3px solid var(--border-strong);
+}
+.quote-body {
+  color: var(--text-secondary);
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-style: italic;
+  line-height: 1.7;
+}
+.quote-body > :first-child { margin-top: 0; }
+.quote-body > :last-child { margin-bottom: 0; }
+.quote-attribution { margin-top: 8px; color: var(--text-muted); font-size: 12px; }
+.quote-attribution cite { font-style: normal; }
+.quote-attribution a { color: var(--text-accent); }
+
+/* -- Checklist: verification items with a status mark per row. -- */
+.semantic-checklist { margin: 14px 0; }
+.checklist-items { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.checklist-item {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2);
+  background: var(--bg-card);
+}
+.checklist-mark {
+  color: var(--text-dim);
+  font-family: var(--font-data);
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+.checklist-text { color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
+.checklist-note { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; }
+.checklist-item[data-status='pass'] { border-inline-start: 2px solid var(--accent-emerald); }
+.checklist-item[data-status='fail'] { border-inline-start: 2px solid var(--accent-rose); }
+.checklist-item[data-status='pass'] .checklist-mark { color: var(--accent-emerald); }
+.checklist-item[data-status='fail'] .checklist-mark { color: var(--accent-rose); }
+.checklist-item[data-status='unknown'] .checklist-mark { color: var(--accent-amber); }
+
+/* -- LastReviewed: a small provenance stamp. -- */
+.semantic-last-reviewed {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.reviewed-label { color: var(--text-dim); font-weight: 700; }
+.reviewed-date { color: var(--text-secondary); font-family: var(--font-data); }
+.reviewed-by { color: var(--text-secondary); }
+.reviewed-note { color: var(--text-muted); }
+
+/* -- PropertyList: a ruled name/value ledger. -- */
+.semantic-property-list { margin: 14px 0; }
+.property-list {
+  margin: 8px 0 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+.property-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.property-row:last-child { border-bottom: 0; }
+.property-name {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-data);
+  font-size: 12px;
+  font-weight: 700;
+}
+.property-value {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-variant-numeric: var(--numeric-variant);
+  line-height: 1.55;
+}
+.property-note { display: block; margin-top: 2px; color: var(--text-muted); font-size: 12px; }
+
+/* -- Tree: a nested outline with a hairline guide per level. -- */
+.semantic-tree { margin: 14px 0; }
+.tree-root,
+.tree-children { list-style: none; margin: 0; padding: 0; }
+.tree-children {
+  margin-inline-start: 14px;
+  padding-inline-start: 14px;
+  border-inline-start: 1px dashed var(--border-medium);
+}
+.tree-node {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-2);
+}
+.tree-label { color: var(--text-primary); font-size: 13px; font-weight: 600; }
+.tree-desc { color: var(--text-muted); font-size: 12px; }
+.tree-branch[data-depth='0'] > .tree-node .tree-label { font-size: 14px; }
+
+/* -- CodeTabs: one code listing per variant, toggled like Tabs. -- */
+.semantic-code-tabs { margin: 16px 0; }
+.code-tabs-caption { margin-bottom: 6px; color: var(--text-muted); font-size: 12px; }
+.code-tabs {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-3);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+.code-tabs details { border-bottom: 1px solid var(--border-subtle); }
+.code-tabs details:last-child { border-bottom: 0; }
+.code-tabs summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+.code-tab-label { flex: 1 1 auto; }
+.code-tabs .code-block { margin: 0; border-radius: 0; }
+.code-tabs-note { margin-top: 6px; color: var(--text-muted); font-size: 12px; }
+
+/* -- AnnotatedCode: a numbered listing with per-line notes. -- */
+.semantic-annotated-code { margin: 16px 0; }
+.annotated-code .code-line.is-annotated { background: var(--bg-highlight); }
+.annotated-code-notes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.annotated-code-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12px;
+}
+.note-line { color: var(--text-accent); font-family: var(--font-data); }
+.note-text { color: var(--text-secondary); line-height: 1.55; }
+
+/* -- Extension components: pointer affordances, a complete status set and a
+      narrow-viewport fallback. CodeTabs/AnnotatedCode deliberately add no
+      second frame — `.code-tabs` and `pre.code-block` already own theirs. -- */
+.checklist-item,
+.property-row,
+.tree-node,
+.code-tabs summary {
+  transition: background-color var(--motion-base) var(--ease-standard);
+}
+.checklist-item:hover { background: var(--bg-card-hover); }
+.checklist-item[data-status='unknown'] { border-inline-start: 2px solid var(--accent-amber); }
+.checklist-item[data-status='todo'] { border-inline-start: 2px solid var(--border-strong); }
+.property-name { border-right: 1px solid var(--border-subtle); }
+.property-row:hover .property-value { background: var(--bg-hover-soft); }
+.tree-node:hover { background: var(--bg-hover-soft); }
+.code-tabs summary:hover { background: var(--bg-subtle); }
+.code-tabs details[open] > summary { border-bottom: 1px solid var(--border-subtle); }
+.annotated-code .code-line.is-annotated::before { color: var(--code-text); font-weight: 700; }
+
+@media (max-width: 620px) {
+  .property-row { grid-template-columns: minmax(0, 1fr); }
+  .property-name {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+}

@@ -1,0 +1,411 @@
+/* ==========================================================================
+   APP CONTAINER & HEADER
+   ========================================================================== */
+
+/* Header */
+
+/* View switcher tabs */
+
+/* Theme Toggle Button */
+
+/* Skin picker (palette switcher, shared by atlas & scroll toolbars) */
+.skin-picker { position: relative; display: inline-flex; }
+.skin-picker-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-medium);
+  color: var(--text-secondary);
+  transition: all 0.2s ease;
+}
+.skin-picker-btn:hover,
+.skin-picker-btn[aria-expanded="true"] {
+  color: var(--text-primary);
+  border-color: var(--primary);
+  background: var(--bg-highlight);
+  transform: translateY(-1px);
+}
+.skin-picker-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 120;
+  min-width: 190px;
+  max-height: min(72vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--border-medium);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+}
+.skin-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: left;
+}
+.skin-option:hover { background: var(--bg-subtle); }
+.skin-option.active { background: var(--bg-highlight); color: var(--text-accent); }
+.skin-option-label { flex: 1; }
+.skin-option-icon { flex: none; }
+.skin-picker-group {
+  padding: 6px 9px 3px;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.skin-picker-group:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--border-subtle); padding-top: 9px; }
+.style-glyph {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  background: var(--bg-subtle);
+}
+.style-glyph-classic { border-radius: 50%; }
+.style-glyph-shadcn { border-radius: 4px; box-shadow: inset 0 0 0 3px var(--bg-subtle), inset 0 0 0 4px var(--border-strong); }
+.style-glyph-elastic { border-radius: 4px; border-inline-start-width: 3px; border-inline-start-color: var(--text-accent); }
+.skin-swatch {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+}
+
+/* Viewport Area */
+
+/* ==========================================================================
+   NODE EXPLORER (2-COLUMN EDITORIAL KNOWLEDGE LAYOUT)
+   ========================================================================== */
+
+.node-explorer-layout {
+  display: grid;
+  /* Left sidebar + the scrollable center. The floating app toolbar overlays the
+     top-right; app-main reserves its height so nothing sits underneath. */
+  grid-template-columns: 220px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+/* Left: Breadcrumbs Tree */
+
+/* Sibling List */
+
+/* Navigation Hierarchy Tree */
+
+.node-bullet {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   MIDDLE COLUMN: KNOWLEDGE HERO & ARTICLE EXPLANATION
+   ========================================================================== */
+
+/* HERO EXPLANATORY CARD */
+
+/* Knowledge kind: orthogonal to level, so it reads as a small pill next to it.
+   Color comes from --kind-* via the registry and is applied inline. */
+
+/* Local Flow Ribbon (Upstream -> Focus -> Downstream) */
+
+/* ==========================================================================
+   CONTENT BLOCKS (Editorial Monograph Structure)
+   ========================================================================== */
+
+.code-block {
+  background: var(--code-bg);
+  padding: 18px 20px;
+  border-radius: 10px;
+  overflow-x: auto;
+  font-family: var(--font-data);
+  /* A comfortable, taller setting for a mono face; ligatures stay off so
+     operators render exactly as they were typed. */
+  font-size: 14px;
+  line-height: 1.7;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+  color: var(--code-text);
+  border: 1px solid var(--code-border);
+  box-shadow: var(--shadow-inset);
+}
+
+/* -- Code family: `.code-block` is the one shared dark inset used by the
+      explorer, `Implementation` and `CodeBlock`. Both components wrap it with
+      an optional head, caption and numbered lines, and they share the head +
+      surface classes so every style pack only has to re-voice one grammar. -- */
+.semantic-code,
+.semantic-implementation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.semantic-code > pre,
+.semantic-implementation > pre {
+  margin: 0;
+}
+
+.semantic-code-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.semantic-code-title {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* The language tag rides every code head; a pack may dress it as a badge. */
+.lang-badge {
+  font-family: var(--font-data);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.semantic-code-caption {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.code-block-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-block-numbered {
+  counter-reset: code-line;
+}
+
+.code-block-numbered code {
+  display: block;
+}
+
+.code-block-numbered .code-line {
+  position: relative;
+  display: block;
+  min-height: 1.7em;
+  padding-left: 3.6em;
+  counter-increment: code-line;
+}
+
+.code-block-numbered .code-line::before {
+  content: counter(code-line);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2.5em;
+  padding-right: 0.85em;
+  text-align: right;
+  color: color-mix(in srgb, var(--code-text) 50%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--code-text) 18%, transparent);
+  user-select: none;
+}
+
+/* Subnode Grid for Drill-down */
+
+/* ==========================================================================
+   RIGHT COLUMN: CONTEXT INSPECTOR & LOCAL GRAPH LINKS
+   ========================================================================== */
+
+/* ==========================================================================
+   GLOBAL RELATION GRAPH VIEW
+   ========================================================================== */
+
+/* Kind uses a ring (matching the graph's kind ring) instead of a fill. */
+
+/* SVG paths are open strokes; disabling the default fill prevents the
+   browser from closing them into grey polygons between connected nodes. */
+
+/* ==========================================================================
+   CONCEPT DRAFT CANVAS
+   ========================================================================== */
+
+/* Narrow screens: the toolbar becomes a two-row header — controls on the first
+   line, the global search on its own full-width second line — so no label is
+   ever squeezed into a wrapped stub. Content offsets below clear its height. */
+
+/* The drill-down rail scrolls; its items must never be compressed into a
+   one-character-wide column on a narrow screen. */
+
+/* Same rule for the breadcrumb: long paths clip at the container edge instead
+   of wrapping each crumb onto its own line. */
+
+/* High-density MDX widgets */
+.semantic-mermaid,
+.semantic-relation-map,
+.semantic-insight,
+.semantic-note-grid {
+  min-width: 0;
+}
+
+/* The diagram frame clips and hands its remaining height to the canvas, so a
+   fixed `height` prop can never let the drawing escape the border. */
+.semantic-mermaid {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.semantic-mermaid > .semantic-widget-head { flex: 0 0 auto; }
+
+/* Layout primitives are orchestration layers, not another card around their children. */
+
+.semantic-relation-path {
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-medium);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+.relation-path-steps { display: flex; align-items: stretch; overflow-x: auto; padding: 2px 0 4px; }
+.relation-path-node { flex: 1 0 150px; min-width: 150px; padding: 10px 12px; border: 1px solid var(--border-medium); border-top: 3px solid var(--accent-cyan); border-radius: 8px; background: var(--bg-card); }
+.relation-path-node.tone-success { border-top-color: var(--accent-emerald); }
+.relation-path-node.tone-warning { border-top-color: var(--accent-amber); }
+.relation-path-node.tone-danger { border-top-color: var(--accent-rose); }
+.relation-path-kicker, .relation-path-node strong, .relation-path-node small { display: block; }
+.relation-path-kicker { color: var(--text-dim); font: 700 10px var(--font-data); margin-bottom: 4px; }
+.relation-path-node strong { color: var(--text-primary); font-size: 13px; }
+.relation-path-node small { margin-top: 4px; color: var(--text-muted); font-size: 11px; }
+.relation-path-edge { flex: 0 0 72px; display: grid; place-items: center; position: relative; color: var(--text-accent); font: 700 10px var(--font-data); }
+.relation-path-edge::before { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; border-top: 1px dashed var(--border-strong); }
+.relation-path-edge span { z-index: 1; padding: 2px 4px; background: var(--bg-surface); }
+
+.semantic-widget-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.semantic-widget-head code {
+  color: var(--text-dim);
+  font-family: var(--font-data);
+  font-size: 9px;
+}
+
+/* The inline diagram is a preview: clicking it, or the head button, opens the
+   full-size viewer. The cursor is the only affordance on the drawing itself, so
+   nothing competes with the diagram for attention. */
+.mermaid-canvas:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.mermaid-error {
+  margin: 0;
+  min-height: 0;
+  overflow: auto;
+  color: var(--accent-rose);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.relation-map-grid {
+  display: grid;
+  gap: 5px;
+}
+
+.relation-map-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) auto minmax(90px, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11px;
+}
+
+.relation-map-source { color: var(--text-secondary); }
+.relation-map-target { color: var(--text-accent); font-weight: 700; }
+.relation-map-arrow { color: var(--accent-amber); font-family: var(--font-data); font-size: 10px; }
+.relation-map-row small { grid-column: 1 / -1; color: var(--text-dim); }
+
+.semantic-insight {
+  padding: 12px 14px;
+  border-left: 3px solid var(--primary-light);
+  background: var(--bg-highlight);
+}
+
+.insight-kicker { margin-bottom: 4px; color: var(--text-accent); font-size: 11px; font-weight: 800; }
+.insight-body { color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+.insight-warn { border-color: var(--accent-amber); background: var(--callout-warn-bg); }
+.insight-warn .insight-kicker { color: var(--accent-amber); }
+.insight-success { border-color: var(--accent-emerald); background: var(--callout-success-bg); }
+.insight-success .insight-kicker { color: var(--accent-emerald); }
+
+.semantic-note-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.semantic-note {
+  min-height: 54px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px 8px 5px 7px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.semantic-note strong,
+.semantic-note span { display: block; }
+.semantic-note strong { margin-bottom: 4px; color: var(--text-primary); font-size: 11px; }
+.semantic-note span { color: var(--text-secondary); font-size: 11px; line-height: 1.45; }
+
+@media (max-width: 1120px) {
+  .node-explorer-layout {
+    grid-template-columns: 190px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .node-explorer-layout { display: block; overflow-y: auto; }
+  /* Clear the two-row app toolbar so the hierarchy strip is never beneath it. */
+  .semantic-split { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+
+  /* Clear the two-row app toolbar, then keep every control reachable: the bar
+     and the legend scroll horizontally instead of hiding filters/legend. */
+  /* Same rule as the hierarchy rail: never let a label be squeezed into a
+     one-character-wide column while the ribbon scrolls. */
+}
+
+/* Structured argument/evidence counts, derived from the node model. */
