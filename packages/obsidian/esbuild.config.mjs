@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
 import { createHash } from 'node:crypto';
-import { RUNTIME_ALL_FILES } from '../../src/core/compile.js';
+import { RUNTIME_ALL_FILES } from '../../src/core/runtime-manifest.js';
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(packageRoot, '../..');
@@ -27,7 +27,10 @@ const options = {
   sourcemap: watch ? 'inline' : false,
   logLevel: 'info',
   metafile: true,
-  external: ['obsidian', 'electron', 'node:*']
+  external: ['obsidian', 'electron', 'node:*'],
+  // Shared sources live at the repository root; keep plugin imports alias-based
+  // instead of five-level relative paths.
+  alias: { '@de': path.join(repoRoot, 'src') }
 };
 
 /** Copies the flat modular runtime next to main.js, plus manifest and styles. */

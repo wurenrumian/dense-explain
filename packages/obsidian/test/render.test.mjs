@@ -12,7 +12,7 @@ import { stripObsidianComments } from '../src/render/obsidian-syntax.js';
 const React = await import('react');
 const { renderToStaticMarkup } = await import('react-dom/server');
 const jsxRuntime = await import('react/jsx-runtime');
-const Components = await import('../../../src/components/index.js');
+const Components = await import('@de/components/index.js');
 
 const Body = Object.getPrototypeOf(async function () {}).constructor;
 

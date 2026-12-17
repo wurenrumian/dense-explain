@@ -17,7 +17,7 @@ import { maskCode } from './code-mask.js';
 import { extractMath, applyMath } from './math.js';
 import { extractCallouts } from './callouts.js';
 
-export const RUNTIME_ALL_FILES = ['core.js', 'core.css', 'math.js', 'math.css', 'pele.js'];
+export { RUNTIME_ALL_FILES, runtimeFlavour, runtimeFilesForFeatures } from './runtime-manifest.js';
 
 /**
  * Neutralizes top-level `import`/`export` lines outside code so plain Markdown
@@ -101,29 +101,5 @@ export async function compileMdxSource(
     diagnostics: inspected.diagnostics,
     carrier: inspected.carrier,
     stats: inspected.stats
-  };
-}
-
-/** Logical flavour label for metadata (`data-flavour`). */
-export function runtimeFlavour(features = {}) {
-  const math = Boolean(features.math);
-  const pele = Boolean(features.pele);
-  if (math && pele) return 'full';
-  if (math) return 'math';
-  if (pele) return 'mermaid';
-  return 'lite';
-}
-
-/**
- * Ordered list of modular runtime assets needed for a document's features.
- * Addon scripts (`math.js`, `pele.js`) always load before `core.js` so
- * `globalThis.__DE_ADDONS__` is ready before `DenseExplain.mount()` runs.
- */
-export function runtimeFilesForFeatures(features = {}) {
-  const math = Boolean(features.math);
-  const pele = Boolean(features.pele);
-  return {
-    css: ['core.css', ...(math ? ['math.css'] : [])],
-    js: [...(math ? ['math.js'] : []), ...(pele ? ['pele.js'] : []), 'core.js']
   };
 }

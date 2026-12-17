@@ -16,7 +16,8 @@
  *    embed whose target is a file (image, PDF, audio), or null.
  */
 
-import { maskCode } from '../../../../src/core/code-mask.js';
+import { maskCode } from '@de/core/code-mask.js';
+import { slugifyHeading } from '@de/model/convert-markdown.js';
 
 /**
  * Splits the inside of `[[...]]`.
@@ -112,8 +113,6 @@ export function stripObsidianComments(markdown) {
   const { masked, restore } = maskCode(String(markdown));
   return restore(masked.replace(/%%[\s\S]*?%%/g, ''));
 }
-
-import { slugifyHeading } from '../../../../src/model/convert-markdown.js';
 
 /** `[[Note#Heading]]` -> heading id used by the scroll shell. */
 export { slugifyHeading as headingId };

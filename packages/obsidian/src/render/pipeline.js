@@ -7,10 +7,9 @@ import {
   compileMdxSource,
   hasEsmModuleLines,
   markdownToScrollMdx,
-  neutralizeMdxModuleLines,
-  runtimeFilesForFeatures,
-  runtimeFlavour
-} from '../../../../src/core/compile.js';
+  neutralizeMdxModuleLines
+} from '@de/core/compile.js';
+import { runtimeFilesForFeatures, runtimeFlavour } from '@de/core/runtime-manifest.js';
 import { rewriteObsidianSyntax, stripObsidianComments } from './obsidian-syntax.js';
 import { renderPage } from './page-template.js';
 

@@ -10,21 +10,16 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import {
-  compileNote,
-  compileMdxNote,
-  hasEsmModuleLines,
-  buildPage,
-  runtimeFilesForFeatures
-} from '../render/pipeline.js';
-import { slugifyHeading, stripInlineMarkdown } from '../../../../src/model/convert-markdown.js';
+import { compileNote, compileMdxNote, hasEsmModuleLines, buildPage } from '../render/pipeline.js';
+import { runtimeFilesForFeatures } from '@de/core/runtime-manifest.js';
+import { slugifyHeading, stripInlineMarkdown } from '@de/model/convert-markdown.js';
 import {
   rewriteObsidianSyntax,
   stripObsidianComments,
   parseObsidianLink
 } from '../render/obsidian-syntax.js';
-import { maskCode } from '../../../../src/core/code-mask.js';
-import { rewriteAssetSources } from '../../../../src/core/assets.js';
+import { maskCode } from '@de/core/code-mask.js';
+import { rewriteAssetSources } from '@de/core/assets.js';
 import { rewriteStandardMarkdownLinks } from '../render/markdown-links.js';
 import { slugForVaultPath, toVaultPath } from './slug.js';
 import { pageFingerprint, readFingerprint } from './page-meta.js';

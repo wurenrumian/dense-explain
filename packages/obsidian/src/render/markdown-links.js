@@ -8,7 +8,7 @@
  * generated pages before conversion.
  */
 
-import { maskCode } from '../../../../src/core/code-mask.js';
+import { maskCode } from '@de/core/code-mask.js';
 
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
 const IMAGE = /!\[([^\]]*)\]\((<[^<>\n]+>|[^)\s]+)(\s+"[^"]*")?\)/g;

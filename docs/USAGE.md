@@ -84,7 +84,7 @@ npx dense-explain papers/a.mdx papers/b.mdx papers/c.mdx -o dist
 npx dense-explain papers/*.mdx -o dist --concurrency 3
 ```
 
-批量模式会先校验全部文件，再开始构建。任意一个文件有错误时不会构建；`--no-validate` 可跳过。每个 Vite 构建会占用一定内存，建议并发不超过 3。
+批量模式会先校验全部文件，再开始构建。任意一个文件有错误时不会构建；`--no-validate` 可跳过。并发编译会同时占用多份内存，建议并发不超过 3。
 
 ### 按需裁剪渲染器
 

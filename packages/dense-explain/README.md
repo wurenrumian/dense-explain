@@ -82,6 +82,13 @@ a self-contained file, and a per-figure `inline={true|false}` overrides that cho
 
 Run `npx dense-explain help` for the full flag list.
 
+## Shared sources
+
+`lib/core/` and `lib/model/` are synced copies of the repository's `src/core/`
+and `src/model/`. Do not edit them here: change `src/` at the repository root
+and run `npm run sync`. `npm run check:sync` (also run in CI) fails when the
+copies drift. `runtime/` and `packaged-skill/` are generated at pack time.
+
 ## Links
 
 - Repository: https://github.com/wurenrumian/dense-explain

@@ -61,6 +61,23 @@ function extractSrc(attrMatch) {
   return attrMatch[1] ?? attrMatch[2] ?? attrMatch[3] ?? attrMatch[4] ?? '';
 }
 
+/** Parses the src/inline info of a JSX tag, or null when it has no fixed src. */
+function jsxCandidate(tag) {
+  const attr = tag.match(SRC_ATTR_RE);
+  if (!attr) return null;
+  const src = extractSrc(attr);
+  if (!src) return null;
+  return { src, tag, inlineProp: readInlineProp(tag) };
+}
+
+function replaceJsxSrc(tag, next) {
+  return tag.replace(SRC_ATTR_RE, () => `src="${next}"`);
+}
+
+function replaceMarkdownImage(whole, alt, src, title, next) {
+  return !next || next === src ? whole : `![${alt}](${next}${title})`;
+}
+
 /**
  * Synchronous rewrite of JSX `src` attributes and Markdown images outside code.
  *
@@ -76,23 +93,21 @@ export function rewriteAssetSourcesSync(source, { resolveJsx, resolveMarkdown } 
 
   if (resolveJsx) {
     output = output.replace(JSX_TAG_RE, tag => {
-      const attr = tag.match(SRC_ATTR_RE);
-      if (!attr) return tag;
-      const raw = extractSrc(attr);
-      if (!raw) return tag;
-      const next = resolveJsx({ src: raw, tag, inlineProp: readInlineProp(tag) });
-      if (!next || next === raw) return tag;
+      const candidate = jsxCandidate(tag);
+      if (!candidate) return tag;
+      const next = resolveJsx(candidate);
+      if (!next || next === candidate.src) return tag;
       changed = true;
-      return tag.replace(SRC_ATTR_RE, () => `src="${next}"`);
+      return replaceJsxSrc(tag, next);
     });
   }
 
   if (resolveMarkdown) {
-    output = output.replace(MARKDOWN_IMAGE_RE, (match, alt, src, title = '') => {
+    output = output.replace(MARKDOWN_IMAGE_RE, (whole, alt, src, title = '') => {
       const next = resolveMarkdown({ alt, src, title });
-      if (!next || next === src) return match;
+      if (!next || next === src) return whole;
       changed = true;
-      return `![${alt}](${next}${title})`;
+      return replaceMarkdownImage(whole, alt, src, title, next);
     });
   }
 
@@ -120,14 +135,11 @@ export async function rewriteAssetSources(source, { resolveJsx, resolveMarkdown 
       let passChanged = false;
       for (const match of matches) {
         const tag = match[0];
-        const attr = tag.match(SRC_ATTR_RE);
-        if (!attr) continue;
-        const raw = extractSrc(attr);
-        if (!raw) continue;
-        const next = await resolveJsx({ src: raw, tag, inlineProp: readInlineProp(tag) });
-        if (!next || next === raw) continue;
-        const replaced = tag.replace(SRC_ATTR_RE, () => `src="${next}"`);
-        out += current.slice(last, match.index) + replaced;
+        const candidate = jsxCandidate(tag);
+        if (!candidate) continue;
+        const next = await resolveJsx(candidate);
+        if (!next || next === candidate.src) continue;
+        out += current.slice(last, match.index) + replaceJsxSrc(tag, next);
         last = match.index + tag.length;
         passChanged = true;
       }
@@ -147,8 +159,9 @@ export async function rewriteAssetSources(source, { resolveJsx, resolveMarkdown 
       for (const match of matches) {
         const [whole, alt, src, title = ''] = match;
         const next = await resolveMarkdown({ alt, src, title });
-        if (!next || next === src) continue;
-        out += current.slice(last, match.index) + `![${alt}](${next}${title})`;
+        const replaced = replaceMarkdownImage(whole, alt, src, title, next);
+        if (replaced === whole) continue;
+        out += current.slice(last, match.index) + replaced;
         last = match.index + whole.length;
         passChanged = true;
       }

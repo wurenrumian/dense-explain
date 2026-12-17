@@ -11,7 +11,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Platform } from 'obsidian';
-import { RUNTIME_ALL_FILES } from '../../../src/core/compile.js';
+import { RUNTIME_ALL_FILES } from '@de/core/runtime-manifest.js';
 import { chromeCandidates, findChrome } from './open/browser.js';
 import { compileNote, compileMdxNote, hasEsmModuleLines } from './render/pipeline.js';
 import { explainCompileError } from './build/error-context.js';

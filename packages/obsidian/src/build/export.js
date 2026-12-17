@@ -10,9 +10,9 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { IMAGE_MIME_TYPES } from '../../../../src/core/assets.js';
-import { runtimeFilesForFeatures } from '../../../../src/core/compile.js';
-import { escapeInlineScript, escapeInlineStyle } from '../../../../src/core/page-shell.js';
+import { IMAGE_MIME_TYPES } from '@de/core/assets.js';
+import { runtimeFilesForFeatures } from '@de/core/runtime-manifest.js';
+import { escapeInlineScript, escapeInlineStyle } from '@de/core/page-shell.js';
 import { createZip } from './zip.js';
 
 const FLAVOUR = /data-flavour="(lite|mermaid|math|full)"/;

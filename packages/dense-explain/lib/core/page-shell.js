@@ -15,7 +15,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { SKINS, COMPONENT_STYLES, normalizeSkin, normalizeStyle } from '../model/skins.js';
-import { runtimeFlavour, runtimeFilesForFeatures } from './compile.js';
+import { runtimeFlavour, runtimeFilesForFeatures } from './runtime-manifest.js';
 
 export const PAGE_SHELL_VERSION = 6;
 export const CLI_APPEARANCE_KEY = 'concept_atlas_appearance';

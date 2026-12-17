@@ -10,7 +10,7 @@ import {
   renderPageHtml,
   PAGE_SHELL_VERSION,
   OBSIDIAN_APPEARANCE_KEY
-} from '../../../../src/core/page-shell.js';
+} from '@de/core/page-shell.js';
 
 export const PAGE_TEMPLATE_VERSION = PAGE_SHELL_VERSION;
 

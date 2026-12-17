@@ -20,10 +20,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-import {
-  chromeCandidates as findChromeCandidates,
-  findBrowser
-} from '../../../../src/core/browser.js';
+import { chromeCandidates as findChromeCandidates, findBrowser } from '@de/core/browser.js';
 
 export function chromeCandidates(platform = process.platform) {
   return findChromeCandidates({ platform, includeEdge: false });
