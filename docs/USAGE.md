@@ -88,8 +88,8 @@ npx dense-explain papers/*.mdx -o dist --concurrency 3
 
 ### 按需裁剪渲染器
 
-- 没有 `<Math>` / `<MathBlock>` 时，KaTeX 及其约 1.4MB 内联字体不会进入产物。
-- 没有 `<Mermaid>` 时，Pele 不会进入产物。
+- 没有 `<Math>` / `<MathBlock>` 时，KaTeX 模块及其字体不会进入产物，页面也不会加载 `math.{js,css}`。
+- 没有 `<Mermaid>` 时，Pele 不会进入产物，页面也不会加载 `pele.js`。
 - 不要添加占位组件来“启用”渲染器；正常编写真正需要的内容即可。
 
 ## 3. 图表、图片与离线行为
@@ -217,7 +217,7 @@ node scripts/render-fixture.mjs path/to/fragment.mdx --png
 
 `npm run fixture -- <file>` 是不带 flag 时的等价快捷方式；PowerShell 下带 flag 会被 npm 自己吞掉，请直接用上面的 `node` 形式。旧检出若还没有 `npx dense-explain preview`，可用 `node scripts/render-fixture.mjs` 或 `node packages/dense-explain/bin/cli.mjs preview` 调用本地实现。
 
-不是整页的片段会自动包进 `ScrollDocument + ScrollHeader`（片段里已有 `ScrollSection` 时不再多包一层；否则包成 `<ScrollSection id="preview">`），因此预览看到的是真实阅读柱、主题和字体下的最终效果，而不是隔离的组件沙箱。完整文档原样构建；`.md` 走 Markdown 直转；`.mmd` / `.mermaid` 把 Mermaid 源码包成 `<Mermaid>` 单图页面（标题取文件名，图表源码原样保留），`preview` 与 `--live` 都支持，方便只迭代一张图。默认内联本地图片（输出不在输入旁时相对路径会失效），`--link-assets` 可改回外链；`--keep` 保留临时包装文件，`--open` 直接在浏览器打开。带验证错误的片段默认不构建，`--no-validate` 可强制。预览走 npm 包模板，与发布路径一致；改完 `src/` 先 `npm run sync` 再看预览。
+不是整页的片段会自动包进 `ScrollDocument + ScrollHeader`（片段里已有 `ScrollSection` 时不再多包一层；否则包成 `<ScrollSection id="preview">`），因此预览看到的是真实阅读柱、主题和字体下的最终效果，而不是隔离的组件沙箱。完整文档原样构建；`.md` 走 Markdown 直转；`.mmd` / `.mermaid` 把 Mermaid 源码包成 `<Mermaid>` 单图页面（标题取文件名，图表源码原样保留），`preview` 与 `--live` 都支持，方便只迭代一张图。默认内联本地图片（输出不在输入旁时相对路径会失效），`--link-assets` 可改回外链；`--keep` 保留临时包装文件，`--open` 直接在浏览器打开。带验证错误的片段默认不构建，`--no-validate` 可强制。预览与发布共用同一套共享编译管线和预构建 runtime；改完 `src/` 后先 `npm run sync`（改到组件或 runtime 源码时还要 `npm run build:runtime`）再看预览。
 
 `--png` 默认截整页，高度自动贴合内容（不会保留 100vh 的空白）；`--png-section "<标题>"` 和 `--png-selector "<css>"` 只截指定范围，适合只关心一个组件或章节的 agent。PNG 默认与 HTML 同名并放在旁边，`--png-output <file>` 可以指定路径（隐含 `--png`）。截图调用本机已安装的 Chrome/Edge，不引入浏览器依赖（找不到时设 `CHROME_PATH` 或传 `--browser <path>`），并等待 React 挂载与首帧完成，字体则尽量等到就绪（等待上限 2.5s），避免直接截屏常见的空白页。`--png-wait`（默认 5000ms）是页面等待上限，`--png-width` / `--png-height` 控制视口，`--png-pad` 给范围截图留白（默认 16px，避免底部边框或阴影贴边被裁，传 `0` 关闭）。截图跟随系统深浅色，需要浅色时加 `--default-mode light`。截图需要 Node 22+（全局 WebSocket），其余命令仍是 Node 18+。JSON 结果会多出 `png`、`pngBytes`、`pngMs`；章节不存在时会列出可用章节标题。
 
@@ -264,11 +264,11 @@ content/md-direct-demo.md     # Markdown 直转演示源文件
 src/main.jsx                  # Scroll 演示入口
 src/app/                      # 外观状态与载体壳（use-appearance、ScrollApp）
 src/build/                    # 构建辅助插件（optional-features、katex-woff2）
-src/components/               # MDX 组件实现
-src/core/                     # CLI 与 Obsidian 共享核心（compile、page-shell、assets、math、callouts、code-mask、browser）
+src/components/mdx/           # MDX 组件实现（layout、prose、code、data、chart、media、zoom）
+src/core/                     # CLI 与 Obsidian 共享核心（compile、runtime-manifest、page-shell、assets、math、callouts、code-mask、browser）
 src/model/                    # 校验、引用、图编号、关系类型、皮肤、remark-data-tables 与 Markdown 转换
 src/styles/                   # 基础样式、皮肤、组件风格与动效
-packages/dense-explain/       # 发布到 npm 的 CLI 包（bin、同步的 lib/{core,model}、references 及 prepack 生成的 runtime/packaged-skill）
+packages/dense-explain/       # 发布到 npm 的 CLI 包（bin 与 serve 子模块、同步的 lib/{core,model}、references 及 prepack 生成的 runtime/packaged-skill）
 packages/obsidian/            # Obsidian 插件源码（src/render、build、vault、open、mdx）、样式、测试与 README
 packages/runtime/             # 预构建的模块化 scroll 运行时（core.{js,css} + math.{js,css} + pele.js）
 scripts/sync-template.mjs     # 将 src/{core,model} 同步到 npm 包 lib/；同步指南与 prepack 产物
@@ -300,8 +300,8 @@ Skill 入口是 [`skills/dense-explain/SKILL.md`](../skills/dense-explain/SKILL.
 
 ## 8. 新增组件
 
-1. 在 `src/components/MDXComponents.jsx` 实现并导出。
+1. 在 `src/components/mdx/` 下对应模块实现组件，并在 `src/components/MDXComponents.jsx` 导出（这个 barrel 同时是运行时组件注册表）。
 2. 把组件名加入 `src/model/validate-content.js` 的 `KNOWN_COMPONENTS`。
 3. 如果是数组 prop，加入 `ARRAY_PROPS`。
-4. 更新 `skills/dense-explain/references/components.md`。
-5. 运行 `npm run sync`、`npm test` 和 `npm run build`。
+4. 更新 `skills/dense-explain/references/components.md`；如需在 Obsidian 阅读视图映射，更新 `packages/obsidian/src/mdx/renderers.js`（未知组件会降级保留文本）。
+5. 运行 `npm run sync`、`npm run verify`（至少跑 `test/component-registry.test.mjs` 与 `test/skill-docs.test.mjs`）。

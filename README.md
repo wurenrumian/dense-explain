@@ -14,7 +14,7 @@
 - **语义优先**：内容只描述概念、层级、证据和关系，默认不直接编写 CSS、坐标或 SVG；只有用户明确要求手工布局时才使用自由定位 prop。
 - **分层组织**：用章节与小节标题从全局概览、主要阶段、局部机制展开到实现细节和边界反例，目录面板自动生成章节导航。
 - **单一页面外壳 `scroll`**：适合连续阅读的长文档；5.0 起 atlas 外壳与渲染层已移除，存量文件按迁移说明平铺为章节。
-- **Markdown 直转**：现成的 `.md` 文件一条命令即可结构化直转为 `scroll` HTML——标题变章节、纯文本表格变整宽表、有序短列表变步骤条等形状确定的块自动升级为组件，其余块保真排版；加 `--plain` 只保真不升级。公式仍需在 MDX 中用 `<Math>` / `<MathBlock>`，`.md` 直转不会把 `$$` 升级为公式。
+- **Markdown 直转**：现成的 `.md` 文件一条命令即可结构化直转为 `scroll` HTML——标题变章节、纯文本表格变整宽表、有序短列表变步骤条等形状确定的块自动升级为组件，`$…$` / `$$…$$` 公式和 `> [!type]` Callout 也会自动转换（金额如 `$5` 与代码里的 `$x$` 不转），其余块保真排版；加 `--plain` 只保真不升级。手写 `.mdx` 中残留的 GFM 表格编译时会自动包成 `DataTable` 并设为整宽。
 - **Obsidian 插件**：在 vault 里把 `.md` 或 `.mdx` 笔记一键生成 Dense Explain 页面并用 Chrome 打开（页面通过本地只读服务提供，便于 Gemini 等浏览器侧栏读取上下文）；`.mdx` 内置「阅读 / 源码」双模式视图，点击右上角则直接按真实 MDX 编译并保留完整组件。
 - **共享信息组件**：支持 `CodeBlock`（代码、命令与伪代码）、`Insight`、`Flow`、`FrameworkModel`、`MatrixModel`、`Mermaid`、`RelationMap`、`NoteGrid`、`Callout`、`Details`、`Quote`（引用块）、`Columns`、`Grid`、`Stack`、`Tabs`、`CodeTabs`（多段代码切换）、`AnnotatedCode`（行标注代码）、`PropertyList`（规格表）、`TreeView`（层级树）和 `Checklist`（验证清单）等组件。
 - **学习闭环与溯源**：`LearningObjectives`/`KeyQuestion` 开场，`WorkedExample`/`Step` 逐步推演，`Quiz` 即时自测，`KeyTakeaways` 收束；`Source`/`Confidence` 标注来源类型与置信度，`Term` 提供行内术语释义。

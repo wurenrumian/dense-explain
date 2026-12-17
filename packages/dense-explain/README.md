@@ -52,9 +52,10 @@ knowingly broken build.
 
 `.md` inputs are converted in memory to a structured `scroll` page (headings
 become sections; unambiguous blocks — plain-text tables, ordered steps, task
-lists, code fences — become dense components; everything else stays faithful
-prose) and built through the same pipeline. `--plain` skips the structured
-upgrades; `--emit-mdx <file>` also writes the generated MDX.
+lists, blockquotes/callouts, `$…$`/`$$…$$` formulas, code fences — become dense
+components; everything else stays faithful prose) and built through the same
+pipeline. `--plain` skips all structured/formula/callout upgrades;
+`--emit-mdx <file>` also writes the generated MDX.
 
 `preview` builds a fragment or full document and, with `--png`, screenshots it
 with an installed Chrome/Edge. Captures wait for React and first paint, and make

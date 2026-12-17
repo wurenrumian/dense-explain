@@ -20,7 +20,7 @@ description: 把主题、source document 或现成的 Markdown 文件整理成�
 ## 工作流程
 
 1. **确定交付物。** 识别源材料、目标读者、输出路径，以及用户只需要 MDX 还是要编译后的 HTML。只有在选择不明确或会覆盖用户文件时才提问。
-2. **页面外壳固定为 scroll。** 如果已有 `.mdx` 文件，保留其结构，除非用户要求转换。输入是现成的 `.md` 文件且用户只想把它变成网页时，默认走 CLI 的结构化直转（见 `references/cli.md` 的 Markdown 直转一节），不要先通读原文再手写 MDX；只有需要重组论证、补关系或语义讲解时才按下方流程手写。若用户点名要 atlas 式概念图谱，说明该外壳已在 5.0 移除，改用章节 + `RelationMap`/`RelationPath` 组织关系。
+2. **页面外壳固定为 scroll。** 如果已有 `.mdx` 文件，保留其结构，除非用户要求转换。输入是现成的 `.md` 文件且用户只想把它变成网页时，默认走 CLI 的结构化直转（见 `references/cli.md` 的 Markdown 直转一节；默认同时升级 `$…$`/`$$…$$` 公式与 `> [!type]` Callout，`--plain` 全部关闭），不要先通读原文再手写 MDX；只有需要重组论证、补关系或语义讲解时才按下方流程手写。若用户点名要 atlas 式概念图谱，说明该外壳已在 5.0 移除，改用章节 + `RelationMap`/`RelationPath` 组织关系。
 3. **写标签前先查 API。** 在 `references/components.md` 中搜索组件名，只读对应的 props 行；若涉及数组 prop，再搜索 `Shapes and traps` 下的同名条目。未知 prop 会被静默忽略，因此不要猜测。需要组合示例时，默认在 `references/scroll-guide.mdx` 中搜索该组件名，不要通读 guide；`ScrollToc` 是内部组件，`Image` 是 `Figure` 的别名。
 4. **起草语义化 MDX。** 需要时先从 `create` 开始，再应用下方写作约定。手写 `.mdx` 时自觉使用 Dense Explain 的语义组件，不要直接写裸 Markdown 表格、勾选清单、引用块或原始 HTML；只有普通叙述段落、短列表和从 `.md` 直转保真的块才留在 Markdown 里。仅在需要文档转换、源材料映射或判断完成度时，读取 `references/authoring.md` 的对应章节；其他情况跳过。
 5. **渲染前校验。**
@@ -33,7 +33,7 @@ description: 把主题、source document 或现成的 Markdown 文件整理成�
    ```bash
    npx dense-explain <file>.mdx [-o out.html]
    ```
-   校验错误（error）会阻止构建。只有有明确理由时才使用 `--no-validate`。`.md` 一般直接编译出 HTML（`npx dense-explain <file>.md [-o out.html]`）；直转不保留中间 MDX 文件（构建时临时落盘后删除），只有用户明确要留底或审计转换结果时才加 `--emit-mdx <path>`，不要把它当默认交付物。
+   校验错误（error）会阻止构建。只有有明确理由时才使用 `--no-validate`。`.md` 一般直接编译出 HTML（`npx dense-explain <file>.md [-o out.html]`）；直转在内存中完成，不保留中间 MDX 文件，只有用户明确要留底或审计转换结果时才加 `--emit-mdx <path>`，不要把它当默认交付物。
 7. **验证结果。** 确认 HTML 文件存在。需要看局部最终效果、或没有浏览器工具时，用 `preview` 校验并截图（等待 React 挂载并尽量等字体，比自行截屏可靠）。同一文档要反复改、反复看，或由多个 agent 轮流修改/评审时，用 `preview <file> --live [--png] [--png-section <标题>]`（`--json` 返回 `url`/`png`）；它复用全机共享的预览 server，规则见下节。单独迭代 Mermaid 图时可直接 `preview diagram.mmd --png`（`.mmd`/`.mermaid` 自动包成单图页面）。交付前仍用不带 `--live` 的 `preview`/build 确认单文件产物。有浏览器工具时也可打开页面，检查标题、目录导航与每个图表、流程图、配图、标签页和引用，修复空白或损坏的交互；否则说明未验证范围。
 8. **报告结果。** 说明 HTML 路径、校验结果、重构/合并/删除的源材料，以及实际适用的限制；手写流程再给出 MDX 路径，直转流程只有在显式使用 `--emit-mdx` 时才提中间 MDX 路径。图表不依赖图表 CDN（diagrams need no chart CDN），但字体可能远程加载，本地图片除非内联否则仍为链接。不要声称验证过未实际检查的交互。
 
@@ -41,7 +41,7 @@ description: 把主题、source document 或现成的 Markdown 文件整理成�
 
 `preview --live` 不是每个 agent 各起一个预览器，而是全机共享一个后台实例：
 
-- 第一次 `--live` 冷启动，状态在 `~/.dense-explain/server.json`；之后任何 agent、任何项目直接复用，热后 render 约 4–30ms、截图约 2s。不要为每个任务单独启动 `serve`。
+- 第一次 `--live` 按需启动后台服务（托管预构建模块化 runtime，不依赖 Vite），状态在 `~/.dense-explain/server.json`；之后任何 agent、任何项目直接复用，热后渲染毫秒级、截图约 2s。不要为每个任务单独启动 `serve`。
 - 不同文档按绝对路径隔离 session，可以并行；同一个文件被并发修改会互相覆盖，必须串行。
 - 协调者负责预热、`serve --status` / `serve --stop` 和启动参数；普通 worker 不要执行 `serve --stop`。
 - 评审可能持续很久时，协调者在预热前用 `serve --detach --idle 0`（或较长值）启动实例；若已有实例，`--idle` 不会热改，需要先 `serve --stop` 再按该参数重启。否则默认 10 分钟无请求会自退、旧 URL 失效。

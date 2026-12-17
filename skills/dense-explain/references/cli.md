@@ -60,25 +60,25 @@ npx dense-explain serve --stop
 - 截图调用本机已安装的 Chrome/Edge（不捆绑浏览器），并等待 React 挂载与首帧完成，字体则尽量等到就绪（上限 2.5s），避免 agent 常遇到的空白图。`--png-wait`（默认 5000ms）是页面等待上限；`--png-width` / `--png-height` 控制视口；`--png-pad` 给范围截图留白（默认 16px，避免底部边框或阴影贴边被裁，传 `0` 关闭）。
 - 截图需要 Node 22+（全局 WebSocket）；其余命令 Node 18+ 可用。找不到浏览器时设 `CHROME_PATH` 或传 `--browser <path>`。
 - `--json` 成功时返回 `output`、`png`、`bytes`、`pngBytes`、`ms`、`pngMs`、`fragment` 与 `diagnostics`；章节不存在时错误信息会列出可用章节标题。
-- 预览默认输出到输入旁；仓库内 `npm run fixture` 是同一实现的别名，默认写到 `tmp/preview/`。
+- 预览默认输出到输入旁；需要指定路径时用 `-o` / `--out-dir` 或 `--png-output`。
 
 ## 常驻预览（`preview --live` / `serve`）
 
-`preview --live` 把同一个渲染器常驻在后台：一次 Vite 冷启动后，React、组件和样式的模块图留在内存里，改一次文档只重算它自己的 MDX。实测同一片段：一次性 `preview` 每次约 6s（含新进程与整页打包），`--live` 热后渲染约 4–30ms、取图约 2s（每次新起 Chrome）。第一条 `--live` 会自动启动后台服务，之后直接复用；不需要记端口，也不需要直接调用 HTTP。
+`preview --live` 把同一个渲染器常驻在后台：本地服务直接托管预构建的模块化 runtime（`core` + 按需 `math`/`pele`），每次请求只重新编译当前文档的 MDX，不依赖 Vite。热后渲染毫秒级，取图约 2s（每次新起 Chrome）；同时通过 `/events` SSE 监听文件改动，在浏览器里自动刷新。第一条 `--live` 会自动启动后台服务，之后直接复用；不需要记端口，也不需要直接调用 HTTP。
 
 推荐把它当作**全机共享的迭代层**：同一文档会改两次以上、多个 agent 并行修改/评审、或需要反复按章节看图时默认用 `--live`；一次性快照和最终交付仍走普通 `preview` / `build`。
 
 - `preview <file> --live`：返回预览 URL（`--json` 里是 `url`），适合人打开或 agent 反复修改校验；支持透传 `--skin` / `--style` / `--default-mode` / `--plain` 按次生效，无需重启共享服务。
 - `preview <file> --live --png [--png-section <标题>|--png-selector <css>] [--png-output <file>]`：返回 PNG 路径（`--json` 里是 `png`），其余截图参数与 `preview` 相同。
-- `serve --status` / `serve --stop`：查看或关闭**这台机器共享的**后台服务；后台服务默认空闲 10 分钟后自退，改上限用 `serve --idle 30s|10m|0`。
+- `serve --status` / `serve --stop`：查看或关闭**这台机器共享的**后台服务；后台服务默认在没有在线预览标签页且空闲 10 分钟后自退，改上限用 `serve --idle 30s|10m|0`。
 - **多 agent 共享**：默认一台机器共用 `~/.dense-explain/server.json` 的同一后台实例；第一个 `--live` 冷启动，其他 agent/项目直接复用，不要为每个任务单独启动 `serve`。不同文档按路径隔离 session，可以并行；同一个文件被并发修改会互相覆盖，必须串行。协调者负责预热、`serve --status` / `--stop` 和启动参数，普通 worker **不要**运行 `serve --stop`；评审可能持续很久时，协调者在预热前用 `serve --detach --idle 0`（或较长值）启动实例，若已有实例需先 `serve --stop` 再按该参数重启（`--idle` 不能热改），避免 10 分钟无请求自退后旧 URL 失效。`--png` 每次新起 Chrome，集中验图宜错峰。
 - `--root <dir>` 只是可选白名单；默认不限目录，任何本地 `.md/.mdx` 都按绝对路径读取。临时片段与截图写在用户目录下的 `.dense-explain/`，带相对图片的真实文档从原文件位置提供。
 - 服务只绑 `127.0.0.1`，没有 token 或账号；`--live` 启动的是隐藏后台进程（`windowsHide`），不占终端、不弹控制台。不要把它暴露到局域网。
-- 渲染器按文档自动取舍：纯文本页不加载 KaTeX/Pele；首次出现 `<Math>`/`<MathBlock>`/`<Mermaid>` 时模块图自动升级（一次性约 2s）。需要强制关闭或保留全部时，用 `serve --features text|full`（`preview --live` 不接收该参数）。
+- 渲染器按文档实际特性自动取舍：纯文本页只加载 `core.{js,css}`，含 `<Math>`/`<MathBlock>` 时加载 `math.{js,css}`，含 `<Mermaid>` 时加载 `pele.js`；由编译前的特性分析决定，无需重启服务。`serve --features auto|text|full` 仅作为兼容参数接受，不强制切换渲染器。
 - `serve --port 0|N` 控制端口，默认 0 由系统分配（固定端口可能落在系统保留段，未必能绑）；`preview --live` 会自动读取共享实例地址，不需要传端口。
 - 服务是迭代与验图形态；交付仍走不带 `--live` 的 `preview` / `build` 单文件产物。两者使用同一组件、CSS 和主题，但服务不内联字体/图片，也不压缩；共享 server 只加速 render 和截图，最终 `build` 仍是一次独立完整构建。
 
-`serve` 还接受 `--root <dir>`、`--open <file>`、`--detach` 和 `--features` / `--idle` / `--port`；这些启动参数只属于 `serve`，`preview --live` 只负责自动起停并转发文档、外观与截图参数。
+`serve` 还接受 `--root <dir>`、`--open <file>`、`--detach`、`--idle`、`--port`、`--status`、`--stop`，以及仅作兼容接受的 `--features`；这些启动参数只属于 `serve`，`preview --live` 只负责自动起停并转发文档、外观与截图参数。
 
 ```bash
 # 迭代：第一条起全机共享后台服务，之后每次只重算这一篇
@@ -94,13 +94,13 @@ npx dense-explain serve --stop
 
 ## Markdown 直转
 
-`.md` 输入在内存里确定性地转换成 `scroll` MDX，再走同一条校验与构建管线（构建时以同目录临时 `.mdx` 落盘、用完删除；相对图片与同目录链接据此不变）。一般用法直接出 HTML；中间 MDX 不是默认交付物，只有用户明确要留底或审计转换结果时才使用 `--emit-mdx`。存量 atlas 文件请按迁移说明平铺为章节。
+`.md` 输入在内存里确定性地转换成 `scroll` MDX，再走同一条校验与构建管线；不生成中间 `.mdx` 文件（只有 `--emit-mdx` 才落盘留底）。相对图片以源 `.md` 所在目录解析，指向同目录 `.md` 的链接改写为 `.html`。一般用法直接出 HTML；中间 MDX 不是默认交付物，只有用户明确要留底或审计转换结果时才使用 `--emit-mdx`。存量 atlas 文件请按迁移说明平铺为章节。
 
 - 映射：frontmatter 的 `title`/`summary`（或 `description`）与首个 H1 变成 `ScrollHeader` 标题，H2 变成 `ScrollSection`，H2 前正文放在章节外。首个 H1 之后再出现的 H1 降级为普通章节。无标题时用文件名。
-- 结构升级（`--plain` 关闭）：单元格为纯文本的 GFM 表格升级为 `DataTable` 且所在章节 `wide` 突破阅读柱；有序短列表（纯文本项）变 `Flow`；任务列表变 `Checklist`；扁平平行短列表变 `ScrollGrid` 双列卡片；引用块变 `Quote`；代码围栏变 `CodeBlock`、语言标记为 mermaid 的围栏变 `<Mermaid>`；独立图片段（alt 非空）变 `Figure`；同一 H2 下相邻短小节（H3）并排成双列网格。判据不满足就保真回落 `ScrollProse`，不改写主张、不猜语义。
+- 结构升级（`--plain` 关闭）：单元格为纯文本的 GFM 表格升级为 `DataTable` 且所在章节 `wide` 突破阅读柱；有序短列表（纯文本项）变 `Flow`；任务列表变 `Checklist`；扁平平行短列表变 `ScrollGrid` 双列卡片；引用块变 `Quote`；`> [!type]` Callout 变 `Callout`/`Quote`；`$…$` / `$$…$$` 公式变 `Math`/`MathBlock`（金额如 `$5` 与代码里的 `$x$` 不转）；代码围栏变 `CodeBlock`、语言标记为 mermaid 的围栏变 `<Mermaid>`；独立图片段（alt 非空）变 `Figure`；同一 H2 下相邻短小节（H3）并排成双列网格。判据不满足就保真回落 `ScrollProse`，不改写主张、不猜语义。
 - 手写的 `.mdx` 不走结构直转：正文明用组件表达结构（表格 `DataTable`、比较 `Compare`、决策表 `DecisionMatrix`、步骤 `Flow`、清单 `Checklist`、引用 `Quote`、配图 `Figure`、代码 `CodeBlock`，细则见 `authoring.md` 与 `components.md`）。编译时残留的 GFM 表格会被兜底包进 `<DataTable>` children，并把所在 `ScrollSection` 设为 `wide`；`--plain` 关闭这项兜底。
 - 保真与清理：原文顺序与文字保留；围栏内代码与行内代码不动，围栏外花括号转义，HTML 注释删除，原始 HTML 标签全部剥除只留文字（自动链接保留为链接；`<img>` 标签与 `<key>` 这类占位符会被删除）。指向同目录 `.md` 的链接与引用定义改写为 `.html`。
-- 未支持：Setext 标题、行内 `$…$` 与块级 `$$…$$` 公式升级为 `<Math>`、原生 HTML 渲染。表格含链接/代码等格式时保留为 Markdown 表格，由 GFM 与正文排版渲染。
+- 未支持：Setext 标题、原生 HTML 渲染。表格含链接/代码等格式时保留为 Markdown 表格，由 GFM 与正文排版渲染。
 - `--emit-mdx <file>` 只接受单个输入，把生成的 MDX 写到指定路径供检查或二次编辑；`.mdx` 输入则原样复制。
 
 `create`、`guide` 和编译后的 HTML 输出会覆盖现有文件。`guide` 还会把示例资源复制到输出旁的 `assets/`，并覆盖同名文件。除非确实要覆盖，否则不要将其指向包含用户工作的路径；应选择新路径或先询问。
@@ -111,7 +111,7 @@ npx dense-explain serve --stop
 
 | 参数 | 含义 |
 | --- | --- |
-| `--plain` | `.md` 直转只保真排版，关闭表格/列表/围栏等结构升级。 |
+| `--plain` | `.md` 直转只保真排版，关闭表格/列表/引用/公式/Callout/围栏等升级；`.mdx` 保留原生 GFM 表格。 |
 | `--emit-mdx <path>` | 单个输入时把生成的 MDX 写到指定路径。 |
 | `--strict` | 将警告提升为校验错误。 |
 | `--json` | 机器可读的校验输出。 |
@@ -148,7 +148,7 @@ npx dense-explain article.mdx \
 
 ## 资源与离线行为
 
-- `<Mermaid>` 图表由 Pele 渲染并内联，因此不需要图表 CDN。不含 `<Mermaid>` 的页面会完全移除渲染器。
+- `<Mermaid>` 图表由 Pele 渲染并内联，因此不需要图表 CDN。不含 `<Mermaid>` 的页面不会带入 Pele 模块；没有 `<Math>` / `<MathBlock>` 时也不会带入 KaTeX 模块及其字体。
 - 字体可能在运行时从 Google Fonts 加载，离线时回退到系统字体栈。
 - 本地图片默认保持相对链接。请将 `assets/` 目录放在 HTML 旁，或使用 `--inline-assets`。
 - 单图的 `inline={true}` / `inline={false}` 会覆盖该图片的全局参数。
