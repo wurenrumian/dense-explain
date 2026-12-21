@@ -67,8 +67,8 @@ export function SkinPicker({
         type="button"
         className="skin-picker-btn"
         onClick={() => setOpen(value => !value)}
-        aria-label="外观设置：配色与组件风格"
-        title="外观设置：配色与组件风格"
+        aria-label="外观设置：明暗、配色与组件风格"
+        title="外观设置：明暗、配色与组件风格"
         aria-expanded={open}
         aria-haspopup="listbox"
       >

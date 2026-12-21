@@ -107,7 +107,7 @@ function appearanceBoot({ skin, mode, style, storageKey, legacyKey }) {
  * @param {Record<string,string>|null} [options.inlineRuntime] Map of filename -> file text when inlining
  * @param {string} [options.appearanceStorageKey]
  * @param {string|null} [options.legacyAppearanceKey]
- * @param {boolean} [options.showModeOptions]
+ * @param {boolean} [options.showModeOptions=true] Show the 明暗 three-mode group (system/light/dark)
  * @param {string} [options.extraCss] Raw `<style>...</style>` or CSS rules appended after runtime styles
  * @param {string} [options.extraBodyScripts] Optional raw HTML appended at the end of `<body>`
  * @param {string[]} [options.headComments] Optional HTML comments placed inside `<head>`
@@ -123,7 +123,7 @@ export function renderPageHtml({
   inlineRuntime = null,
   appearanceStorageKey = CLI_APPEARANCE_KEY,
   legacyAppearanceKey = null,
-  showModeOptions = false,
+  showModeOptions = true,
   extraCss = '',
   extraBodyScripts = '',
   headComments = [],
